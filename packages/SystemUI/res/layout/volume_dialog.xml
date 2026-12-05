@@ -24,9 +24,11 @@
     android:clipChildren="false"
     android:minWidth="@dimen/volume_dialog_window_width">
 
+    <!-- SomethingOS: width follows its constraints, so the background
+         stretches over the extra sliders when expanded. -->
     <View
         android:id="@+id/volume_dialog_background"
-        android:layout_width="@dimen/volume_dialog_width"
+        android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_marginTop="@dimen/volume_dialog_background_top_margin"
         android:layout_marginBottom="@dimen/volume_dialog_background_margin_negative"
@@ -36,10 +38,13 @@
         app:layout_constraintStart_toStartOf="@id/volume_dialog_main_slider_container"
         app:layout_constraintTop_toTopOf="@id/volume_dialog_main_slider_container"/>
 
+    <!-- SomethingOS: Android's ringer drawer is replaced by
+         somethingos_volume_ringer below. -->
     <FrameLayout
         android:id="@+id/volume_dialog_top_section_container"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        android:visibility="gone"
         android:layout_marginBottom="@dimen/volume_dialog_components_spacing"
         android:clipChildren="false"
         app:layout_constraintBottom_toTopOf="@id/volume_dialog_main_slider_container"
@@ -86,6 +91,29 @@
 
         <include layout="@layout/volume_dialog_bottom_section"/>
     </LinearLayout>
+
+    <!-- SomethingOS: ringer mode button. A circle above the pill that cycles
+         the modes; a mute / vibrate / ring pill when expanded. -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/somethingos_volume_ringer"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/somethingos_volume_ringer_size"
+        android:layout_marginBottom="@dimen/somethingos_volume_ringer_gap"
+        app:layout_constraintBottom_toTopOf="@id/volume_dialog_background"
+        app:layout_constraintEnd_toEndOf="@id/volume_dialog_background"
+        app:layout_constraintStart_toStartOf="@id/volume_dialog_background" />
+
+    <!-- SomethingOS: the other volumes (alarm, ring, call...), shown beside
+         the main slider when expanded. -->
+    <LinearLayout
+        android:id="@+id/somethingos_volume_columns"
+        android:layout_width="wrap_content"
+        android:layout_height="0dp"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/volume_dialog_main_slider_container"
+        app:layout_constraintEnd_toStartOf="@id/volume_dialog_main_slider_container"
+        app:layout_constraintTop_toTopOf="@id/volume_dialog_main_slider_container" />
 
     <LinearLayout
         android:id="@+id/volume_dialog_floating_sliders_container"

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The SomethingOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Volume dialog, NothingOS style -->
+    <dimen name="somethingos_volume_ringer_size">56dp</dimen>
+    <!-- Gap between the ringer button and the slider pill -->
+    <dimen name="somethingos_volume_ringer_gap">8dp</dimen>
+    <!-- Corner radius of the expanded card (the pill is fully rounded) -->
+    <dimen name="somethingos_volume_card_corner_radius">20dp</dimen>
+</resources>

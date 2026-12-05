@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The SomethingOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Volume dialog: button under the sliders when expanded, opens the full volume panel -->
+    <string name="somethingos_volume_see_more">See more</string>
+    <!-- Volume dialog: content description of the chevron that shows all volumes -->
+    <string name="somethingos_volume_expand">Show all volumes</string>
+</resources>

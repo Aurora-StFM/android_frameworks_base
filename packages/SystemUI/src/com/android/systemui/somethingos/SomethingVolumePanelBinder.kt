@@ -1,0 +1,279 @@
+/*
+ * SPDX-FileCopyrightText: 2026 The SomethingOS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.somethingos
+
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
+import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.view.updateLayoutParams
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.app.tracing.coroutines.launchInTraced
+import com.android.app.tracing.coroutines.launchTraced
+import com.android.settingslib.volume.shared.model.RingerMode
+import com.android.systemui.res.R
+import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogVisibilityInteractor
+import com.android.systemui.volume.dialog.ringer.domain.VolumeDialogRingerInteractor
+import com.android.systemui.volume.dialog.ringer.ui.binder.VolumeDialogRingerViewBinder
+import com.android.systemui.volume.dialog.ringer.ui.viewmodel.RingerButtonViewModel
+import com.android.systemui.volume.dialog.ringer.ui.viewmodel.RingerViewModelState
+import com.android.systemui.volume.dialog.ringer.ui.viewmodel.VolumeDialogRingerDrawerViewModel
+import com.android.systemui.volume.dialog.shared.model.VolumeDialogVisibilityModel
+import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
+import com.android.systemui.volume.dialog.sliders.domain.interactor.VolumeDialogSlidersInteractor
+import com.android.systemui.volume.dialog.sliders.domain.model.VolumeDialogSliderType
+import com.android.systemui.volume.dialog.ui.binder.ViewBinder
+import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+
+/** Size of a ringer mode button; the selected one gets a filled circle when expanded. */
+private val RINGER_BUTTON_WIDTH = 56.dp
+private val RINGER_SELECTED_SIZE = 40.dp
+private val RINGER_ICON_SIZE = 24.dp
+
+/**
+ * The volume dialog's ringer button and expanded view, in the NothingOS style.
+ *
+ * Collapsed: a round button above the slider pill showing the ringer mode; tapping it moves
+ * to the next mode (ring, vibrate, silent). Expanded (from the chevron, see
+ * VolumeDialogSettingsButtonViewBinder): the ringer becomes a pill of all modes, and the
+ * other volumes (alarm, ring, call, media; whichever isn't the main slider) appear beside the
+ * main slider, with the dialog background stretched over them.
+ *
+ * Replaces Android's ringer drawer (VolumeDialogRingerViewBinder), which is still used for
+ * the horizontal dialog layout, where our views don't exist.
+ */
+@VolumeDialogScope
+class SomethingVolumePanelBinder
+@Inject
+constructor(
+    private val androidRingerViewBinder: VolumeDialogRingerViewBinder,
+    private val ringerViewModel: VolumeDialogRingerDrawerViewModel,
+    private val ringerInteractor: VolumeDialogRingerInteractor,
+    private val slidersInteractor: VolumeDialogSlidersInteractor,
+    private val sliderComponentFactory: VolumeDialogSliderComponent.Factory,
+    private val visibilityInteractor: VolumeDialogVisibilityInteractor,
+    private val dialogViewModel: VolumeDialogViewModel,
+    private val expansion: SomethingVolumeExpansion,
+) : ViewBinder {
+
+    override fun CoroutineScope.bind(view: View) {
+        val ringerView: ComposeView? = view.findViewById(R.id.somethingos_volume_ringer)
+        if (ringerView == null) {
+            with(androidRingerViewBinder) { bind(view) }
+            return
+        }
+        val columns: ViewGroup = view.requireViewById(R.id.somethingos_volume_columns)
+        val background: View = view.requireViewById(R.id.volume_dialog_background)
+        val mainSlider: View = view.requireViewById(R.id.volume_dialog_main_slider_container)
+
+        launchTraced("SVPB#addTouchableBounds") {
+            dialogViewModel.addTouchableBounds(ringerView, columns)
+        }
+
+        bindRinger(ringerView)
+        bindColumns(columns, background, mainSlider)
+
+        // Start collapsed next time.
+        visibilityInteractor.dialogVisibility
+            .onEach { if (it !is VolumeDialogVisibilityModel.Visible) expansion.collapse() }
+            .launchInTraced("SVPB#collapseOnHide", this)
+    }
+
+    private fun CoroutineScope.bindRinger(ringerView: ComposeView) {
+        ringerViewModel.ringerViewModel
+            .onEach { state ->
+                ringerView.visibility =
+                    if (state is RingerViewModelState.Available) View.VISIBLE else View.GONE
+            }
+            .launchInTraced("SVPB#ringerVisibility", this)
+
+        ringerView.setContent {
+            val state by ringerViewModel.ringerViewModel.collectAsStateWithLifecycle()
+            val expanded by expansion.expanded.collectAsStateWithLifecycle()
+            val available = state as? RingerViewModelState.Available
+            if (available != null) {
+            SomethingRinger(
+                // Silent, vibrate, ring: NothingOS's order from left to right.
+                buttons = available.uiModel.availableButtons.sortedBy { it.ringerMode.value },
+                current = available.uiModel.selectedButton.ringerMode,
+                expanded = expanded,
+                onModeSelected = { mode ->
+                    ringerView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ringerInteractor.setRingerMode(mode)
+                    visibilityInteractor.resetDismissTimeout()
+                },
+            )
+            }
+        }
+    }
+
+    private fun CoroutineScope.bindColumns(
+        columns: ViewGroup,
+        background: View,
+        mainSlider: View,
+    ) {
+        val fullRadius =
+            columns.resources.getDimension(R.dimen.volume_dialog_background_corner_radius)
+        val cardRadius =
+            columns.resources.getDimension(R.dimen.somethingos_volume_card_corner_radius)
+        background.background = background.background.mutate()
+
+        combine(
+                expansion.expanded,
+                slidersInteractor.sliders.map { it.slider.audioStream }.distinctUntilChanged(),
+            ) { expanded, mainStream ->
+                expanded to mainStream
+            }
+            .onEach { (expanded, mainStream) ->
+                columns.removeAllViews()
+                if (expanded) {
+                    val inflater = LayoutInflater.from(columns.context)
+                    EXPANDED_STREAMS.filter { it != mainStream }
+                        .take(EXPANDED_STREAMS.size - 1)
+                        .forEach { stream ->
+                            val column =
+                                inflater.inflate(R.layout.volume_dialog_slider, columns, false)
+                            columns.addView(column)
+                            sliderComponentFactory
+                                .create(VolumeDialogSliderType.Stream(stream))
+                                .sliderViewBinder()
+                                .bind(column)
+                        }
+                }
+                columns.visibility = if (expanded) View.VISIBLE else View.GONE
+                // Stretch the background over the extra columns.
+                background.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                    startToStart = if (expanded) columns.id else mainSlider.id
+                }
+                (background.background as? GradientDrawable)?.cornerRadius =
+                    if (expanded) cardRadius else fullRadius
+            }
+            .launchInTraced("SVPB#columns", this)
+    }
+
+    private companion object {
+        /** The expanded view's volumes, left to right; the main slider is nearest the edge. */
+        val EXPANDED_STREAMS =
+            listOf(
+                AudioManager.STREAM_ALARM,
+                AudioManager.STREAM_RING,
+                AudioManager.STREAM_VOICE_CALL,
+                AudioManager.STREAM_MUSIC,
+            )
+    }
+}
+
+@Composable
+private fun SomethingRinger(
+    buttons: List<RingerButtonViewModel>,
+    current: RingerMode,
+    expanded: Boolean,
+    onModeSelected: (RingerMode) -> Unit,
+) {
+    if (buttons.isEmpty()) return
+    val panel = colorResource(R.color.somethingos_volume_panel)
+    val onPanel = colorResource(R.color.somethingos_volume_on_panel)
+    val selectedBackground = colorResource(R.color.somethingos_volume_bar)
+
+    Box(
+        modifier =
+            Modifier.fillMaxSize().clip(RoundedCornerShape(percent = 50)).background(panel),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!expanded) {
+            // One button: the current mode; tapping goes ring -> vibrate -> silent -> ring.
+            val index = buttons.indexOfFirst { it.ringerMode.value == current.value }
+            val currentButton = buttons.getOrNull(index) ?: buttons.last()
+            val next = buttons[(index - 1 + buttons.size) % buttons.size]
+            Box(
+                modifier =
+                    Modifier.fillMaxSize().clickable { onModeSelected(next.ringerMode) },
+                contentAlignment = Alignment.Center,
+            ) {
+                RingerIcon(currentButton, onPanel)
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                buttons.forEach { button ->
+                    val selected = button.ringerMode.value == current.value
+                    Box(
+                        modifier =
+                            Modifier.width(RINGER_BUTTON_WIDTH).fillMaxHeight().clickable {
+                                onModeSelected(button.ringerMode)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier.size(RINGER_SELECTED_SIZE)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) selectedBackground else Color.Transparent
+                                    ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RingerIcon(button, if (selected) panel else onPanel)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RingerIcon(button: RingerButtonViewModel, tint: Color) {
+    Icon(
+        painter =
+            painterResource(
+                when (button.ringerMode.value) {
+                    AudioManager.RINGER_MODE_SILENT -> R.drawable.somethingos_ic_ringer_silent
+                    AudioManager.RINGER_MODE_VIBRATE -> R.drawable.somethingos_ic_ringer_vibrate
+                    else -> R.drawable.somethingos_ic_ringer_normal
+                }
+            ),
+        contentDescription = stringResource(button.contentDescriptionResId),
+        tint = tint,
+        modifier = Modifier.size(RINGER_ICON_SIZE),
+    )
+}

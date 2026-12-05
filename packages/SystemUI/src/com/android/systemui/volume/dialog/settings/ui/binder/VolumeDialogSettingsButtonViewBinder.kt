@@ -21,12 +21,14 @@ import android.widget.ImageButton
 import com.android.app.tracing.coroutines.launchInTraced
 import com.android.app.tracing.coroutines.launchTraced
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.SomethingVolumeExpansion
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
 import com.android.systemui.volume.dialog.settings.ui.viewmodel.VolumeDialogSettingsButtonViewModel
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 
 @VolumeDialogScope
@@ -35,19 +37,29 @@ class VolumeDialogSettingsButtonViewBinder
 constructor(
     private val viewModel: VolumeDialogSettingsButtonViewModel,
     private val dialogViewModel: VolumeDialogViewModel,
+    private val expansion: SomethingVolumeExpansion,
 ) : ViewBinder {
 
     override fun CoroutineScope.bind(view: View) {
         val button = view.requireViewById<ImageButton>(R.id.volume_dialog_settings)
-        launchTraced("VDSBVB#addTouchableBounds") { dialogViewModel.addTouchableBounds(button) }
-        viewModel.isVisible
-            .onEach { isVisible -> button.visibility = if (isVisible) View.VISIBLE else View.GONE }
+        // SomethingOS: the button is a chevron that expands the dialog (NothingOS style); when
+        // expanded, "See more" (only in the vertical layout) opens Android's volume panel.
+        val seeMore: View? = view.findViewById(R.id.somethingos_volume_see_more)
+        launchTraced("VDSBVB#addTouchableBounds") {
+            dialogViewModel.addTouchableBounds(*listOfNotNull(button, seeMore).toTypedArray())
+        }
+        combine(viewModel.isVisible, expansion.expanded) { isVisible, expanded ->
+                val canExpand = seeMore != null
+                button.visibility =
+                    if (isVisible && !(canExpand && expanded)) View.VISIBLE else View.GONE
+                seeMore?.visibility = if (isVisible && expanded) View.VISIBLE else View.GONE
+            }
             .launchInTraced("VDSBVB#isVisible", this)
-
-        // SomethingOS: a chevron, as in NothingOS, instead of the settings / audio bars icon
         button.setImageResource(R.drawable.somethingos_ic_volume_expand)
         button.imageTintList = null
-
-        button.setOnClickListener { viewModel.onButtonClicked() }
+        button.setOnClickListener {
+            if (seeMore != null) expansion.expand() else viewModel.onButtonClicked()
+        }
+        seeMore?.setOnClickListener { viewModel.onButtonClicked() }
     }
 }

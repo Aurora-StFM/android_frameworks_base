@@ -33,9 +33,25 @@
         android:layout_height="@dimen/volume_dialog_button_size"
         android:layout_gravity="center"
         android:background="@drawable/ripple_drawable_20dp"
-        android:contentDescription="@string/accessibility_volume_settings"
+        android:contentDescription="@string/somethingos_volume_expand"
         android:scaleType="centerInside"
         android:soundEffectsEnabled="false"
         android:padding="4dp"
         android:tint="@color/materialColorPrimary"/>
+
+    <!-- SomethingOS: replaces the chevron when expanded -->
+    <TextView
+        android:id="@+id/somethingos_volume_see_more"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/volume_dialog_button_size"
+        android:layout_gravity="center"
+        android:background="@drawable/ripple_drawable_20dp"
+        android:gravity="center"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:text="@string/somethingos_volume_see_more"
+        android:textAllCaps="true"
+        android:textColor="@color/somethingos_volume_on_panel"
+        android:textSize="14sp"
+        android:visibility="gone"/>
 </merge>

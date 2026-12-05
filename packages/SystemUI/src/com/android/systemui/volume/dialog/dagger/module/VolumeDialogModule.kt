@@ -16,11 +16,11 @@
 
 package com.android.systemui.volume.dialog.dagger.module
 
+import com.android.systemui.somethingos.SomethingVolumePanelBinder
 import com.android.systemui.volume.dialog.captions.ui.binder.VolumeDialogCaptionsButtonViewBinder
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
 import com.android.systemui.volume.dialog.ringer.data.repository.VolumeDialogRingerFeedbackRepository
 import com.android.systemui.volume.dialog.ringer.data.repository.VolumeDialogRingerFeedbackRepositoryImpl
-import com.android.systemui.volume.dialog.ringer.ui.binder.VolumeDialogRingerViewBinder
 import com.android.systemui.volume.dialog.settings.ui.binder.VolumeDialogSettingsButtonViewBinder
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
 import com.android.systemui.volume.dialog.sliders.ui.VolumeDialogSlidersViewBinder
@@ -44,7 +44,8 @@ interface VolumeDialogModule {
         @VolumeDialog
         fun provideViewBinders(
             slidersViewBinder: VolumeDialogSlidersViewBinder,
-            ringerViewBinder: VolumeDialogRingerViewBinder,
+            // SomethingOS: our ringer and expanded view; falls back to Android's ringer drawer
+            ringerViewBinder: SomethingVolumePanelBinder,
             settingsButtonViewBinder: VolumeDialogSettingsButtonViewBinder,
             captionsButtonViewBinder: VolumeDialogCaptionsButtonViewBinder,
         ): List<ViewBinder> =
