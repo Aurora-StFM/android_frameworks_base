@@ -148,13 +148,11 @@ private fun DotTrack(sliderState: SliderState, enabled: Boolean) {
         val barWidth = BAR_WIDTH.toPx()
         val centreX = size.width / 2
         val bottom = size.height
-        val range = sliderState.valueRange.endInclusive - sliderState.valueRange.start
-        val fraction =
-            if (range > 0f) {
-                ((sliderState.value - sliderState.valueRange.start) / range).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
+        // The range is in volume steps (e.g. 0..15). Step 1 is a single dot; the bar grows
+        // from step 2 and reaches the top at the highest step.
+        val steps = sliderState.valueRange.endInclusive - sliderState.valueRange.start
+        val level = sliderState.value - sliderState.valueRange.start
+        val growth = if (steps > 1f) ((level - 1f) / (steps - 1f)).coerceIn(0f, 1f) else 1f
 
         // Dots from the bottom (where the bar starts) to the top.
         val pitch = DOT_PITCH.toPx()
@@ -166,8 +164,8 @@ private fun DotTrack(sliderState: SliderState, enabled: Boolean) {
         }
 
         // The level: a dot at the lowest step, growing into a bar.
-        if (fraction > 0f) {
-            val barTop = bottom - barWidth - fraction * (size.height - barWidth)
+        if (level > 0f) {
+            val barTop = bottom - barWidth - growth * (size.height - barWidth)
             drawRoundRect(
                 color = barColor,
                 topLeft = Offset(centreX - barWidth / 2, barTop),
