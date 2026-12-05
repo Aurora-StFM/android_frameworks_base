@@ -41,6 +41,7 @@ import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.haptics.slider.SliderHapticFeedbackFilter
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.SomethingVolumeSlider
 import com.android.systemui.volume.dialog.domain.interactor.ExpandedAudioTileDetailsFeatureInteractor
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderScope
 import com.android.systemui.volume.dialog.sliders.ui.compose.SliderTrack
@@ -77,12 +78,21 @@ constructor(
         val sliderComposeView: ComposeView = view.requireViewById(sliderComposeViewId)
         sliderComposeView.setContent {
             PlatformTheme {
+                // SomethingOS: NothingOS-style dot slider for the vertical dialog
+                if (isVolumeDialogVertical) {
+                    SomethingVolumeSlider(
+                        viewModel = viewModel,
+                        overscrollViewModel = overscrollViewModel,
+                        hapticsViewModelFactory = hapticsViewModelFactory,
+                    )
+                } else {
                 VolumeDialogSlider(
                     viewModel = viewModel,
                     overscrollViewModel = overscrollViewModel,
                     hapticsViewModelFactory = hapticsViewModelFactory,
                     isVolumeDialogVertical = isVolumeDialogVertical,
                 )
+                }
             }
         }
     }

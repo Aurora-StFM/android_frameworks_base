@@ -44,7 +44,9 @@ constructor(
             .onEach { isVisible -> button.visibility = if (isVisible) View.VISIBLE else View.GONE }
             .launchInTraced("VDSBVB#isVisible", this)
 
-        viewModel.icon.onEach { button.setImageDrawable(it) }.launchInTraced("VDSBVB#icon", this)
+        // SomethingOS: a chevron, as in NothingOS, instead of the settings / audio bars icon
+        button.setImageResource(R.drawable.somethingos_ic_volume_expand)
+        button.imageTintList = null
 
         button.setOnClickListener { viewModel.onButtonClicked() }
     }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The SomethingOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Volume dialog, NothingOS style (light) -->
+    <color name="somethingos_volume_panel">#FFFFFF</color>
+    <color name="somethingos_volume_dot">#C7C7C7</color>
+    <color name="somethingos_volume_bar">#303030</color>
+    <color name="somethingos_volume_icon">#747474</color>
+    <!-- Buttons on the panel (chevron, ringer) -->
+    <color name="somethingos_volume_on_panel">#292929</color>
+</resources>

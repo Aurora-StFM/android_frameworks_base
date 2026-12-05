@@ -198,8 +198,9 @@
     <!-- Volume dialog colors -->
     <color name="volume_dialog_background_color">@android:color/transparent</color>
     <color name="volume_dialog_background_color_above_blur">@android:color/transparent</color>
-    <color name="volume_dialog_view_background_blur">@color/customColorSurfaceEffect0</color>
-    <color name="volume_dialog_view_background_blur_fallback">@android:color/system_accent1_200</color>
+    <!-- SomethingOS: solid NothingOS panel colour, blurred or not -->
+    <color name="volume_dialog_view_background_blur">@color/somethingos_volume_panel</color>
+    <color name="volume_dialog_view_background_blur_fallback">@color/somethingos_volume_panel</color>
 
     <!-- media -->
     <color name="media_seamless_border">?android:attr/colorAccent</color>
