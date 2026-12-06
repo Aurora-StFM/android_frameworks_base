@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -104,6 +105,8 @@ import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayActionsViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayContentViewModel
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.LocalSomethingQsSliders
+import com.android.systemui.somethingos.somethingQsSliderContent
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.ui.composable.LocalSceneContainerPreloadedResources
 import com.android.systemui.scene.ui.composable.Overlay
@@ -340,6 +343,9 @@ private fun ContentScope.QuickSettingsContainer(
     }
 }
 
+/** SomethingOS: NothingOS's tall media volume and brightness sliders in Separate mode. */
+private const val SOMETHINGOS_TALL_SLIDERS = true
+
 /** Column containing Brightness and QS tiles. */
 @Composable
 private fun ContentScope.QuickSettingsLayout(
@@ -400,7 +406,9 @@ private fun ContentScope.QuickSettingsLayout(
                 VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
             }
 
-            if (qsContainerViewModel.isBrightnessSliderVisible) {
+            // SomethingOS: in Separate mode, brightness (and media volume) are tall sliders
+            // beside the first small tiles, as in NothingOS, instead of bars here.
+            if (!SOMETHINGOS_TALL_SLIDERS && qsContainerViewModel.isBrightnessSliderVisible) {
                 Box(
                     Modifier.systemGestureExclusionInShade(
                         enabled = { layoutState.transitionState is TransitionState.Idle }
@@ -420,7 +428,7 @@ private fun ContentScope.QuickSettingsLayout(
                 }
             }
 
-            if (volumeSliderViewModel != null) {
+            if (!SOMETHINGOS_TALL_SLIDERS && volumeSliderViewModel != null) {
                 val volumeSliderState by volumeSliderViewModel.slider.collectAsStateWithLifecycle()
 
                 VerticalSeparator(QuickSettingsShade.Dimensions.VolumeSliderExtraPadding)
@@ -479,11 +487,23 @@ private fun ContentScope.QuickSettingsLayout(
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
 
             GridAnchor()
-            TileGrid(
-                viewModel = qsContainerViewModel.tileGridViewModel,
-                modifier = Modifier.fillMaxWidth(),
-                enableRevealEffect = TileRevealFlag.isEnabled,
-            )
+            // SomethingOS: the grid places the tall sliders (see SomethingQsSliders)
+            CompositionLocalProvider(
+                LocalSomethingQsSliders provides
+                    somethingQsSliderContent(
+                        brightnessViewModel = qsContainerViewModel.brightnessSliderViewModel,
+                        extraModifier =
+                            Modifier.systemGestureExclusionInShade(
+                                enabled = { layoutState.transitionState is TransitionState.Idle }
+                            ),
+                    )
+            ) {
+                TileGrid(
+                    viewModel = qsContainerViewModel.tileGridViewModel,
+                    modifier = Modifier.fillMaxWidth(),
+                    enableRevealEffect = TileRevealFlag.isEnabled,
+                )
+            }
 
             val buildNumberViewModel =
                 rememberViewModel("QuickSettingsShadeOverlay.BuildNumber") {
