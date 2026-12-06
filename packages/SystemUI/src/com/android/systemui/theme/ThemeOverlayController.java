@@ -68,6 +68,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.systemui.somethingos.SomethingFontRestart;
+import com.android.systemui.somethingos.SomethingPalette;
 import com.android.systemui.CoreStartable;
 import com.android.systemui.Dumpable;
 import com.android.systemui.broadcast.BroadcastDispatcher;
@@ -549,6 +550,25 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                     }
                 },
                 UserHandle.USER_ALL);
+        // SomethingOS: switching between NothingOS greys and Dynamic (Material You)
+        mSecureSettings.registerContentObserverForUserSync(
+                SomethingPalette.STYLE_SETTING,
+                false,
+                new ContentObserver(mBgHandler) {
+                    @Override
+                    public void onChange(boolean selfChange, Collection<Uri> collection, int flags,
+                            int userId) {
+                        if (mUserTracker.getUserId() != userId) {
+                            return;
+                        }
+                        if (!mDeviceProvisionedController.isUserSetup(userId)) {
+                            mDeferredThemeEvaluation = true;
+                            return;
+                        }
+                        reevaluateSystemTheme(true /* forceReload */);
+                    }
+                },
+                UserHandle.USER_ALL);
 
         // All wallpaper color and keyguard logic only applies when Monet is enabled.
         if (!mIsMonetEnabled) {
@@ -712,8 +732,12 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     }
 
     private void createOverlays(int color) {
-        mDarkColorScheme = new ColorScheme(color, true /* isDark */, mThemeStyle, mContrast);
-        mLightColorScheme = new ColorScheme(color, false /* isDark */, mThemeStyle, mContrast);
+        // SomethingOS: NothingOS greys unless the Dynamic style is picked; the monochrome style
+        // makes the tonal palettes grey, and SomethingPalette sets the colour roles below.
+        final boolean somethingPalette = isSomethingPaletteActive();
+        final int style = somethingPalette ? ThemeStyle.MONOCHROMATIC : mThemeStyle;
+        mDarkColorScheme = new ColorScheme(color, true /* isDark */, style, mContrast);
+        mLightColorScheme = new ColorScheme(color, false /* isDark */, style, mContrast);
         mColorScheme = isNightMode() ? mDarkColorScheme : mLightColorScheme;
 
         mAccentOverlay = newFabricatedOverlay("accent");
@@ -729,6 +753,14 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         assignColorsToOverlay(mDynamicOverlay, DynamicColors.getFixedColorsMapped());
         // Custom Colors
         assignColorsToOverlay(mDynamicOverlay, DynamicColors.getCustomColorsMapped());
+        if (somethingPalette) {
+            SomethingPalette.apply(mDynamicOverlay);
+        }
+    }
+
+    // SomethingOS
+    private boolean isSomethingPaletteActive() {
+        return SomethingPalette.isActive(mContext.getContentResolver(), mUserTracker.getUserId());
     }
 
     private void assignColorsToOverlay(FabricatedOverlay overlay,
@@ -766,6 +798,8 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                     == mColorScheme.getNeutral1().getS500()
                     && res.getColor(android.R.color.system_neutral2_500, theme)
                     == mColorScheme.getNeutral2().getS500()
+                    // SomethingOS: our colour roles differ from the generated ones by design
+                    && (isSomethingPaletteActive() || (true
                     && res.getColor(android.R.color.system_outline_variant_dark, theme)
                     == dynamicColors.outlineVariant().getArgb(mDarkColorScheme.getMaterialScheme())
                     && res.getColor(android.R.color.system_outline_variant_light, theme)
@@ -778,7 +812,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                     mLightColorScheme.getMaterialScheme())
                     && res.getColor(android.R.color.system_primary_fixed, theme)
                     == dynamicColors.primaryFixed().getArgb(
-                    mLightColorScheme.getMaterialScheme()))) {
+                    mLightColorScheme.getMaterialScheme()))))) {
                 return false;
             }
         }
