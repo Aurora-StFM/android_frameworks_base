@@ -25,6 +25,7 @@ import com.android.compose.animation.scene.UserActionResult.ShowOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
 import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.somethingos.SomethingTransitionKeys
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.BottomEdge
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.TopEdgeStartHalf
 import com.android.systemui.scene.ui.viewmodel.UserActionsViewModel
@@ -57,6 +58,7 @@ constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewM
                             Swipe.End,
                             ShowOverlay(
                                 Overlays.NotificationsShade,
+                                transitionKey = SomethingTransitionKeys.SideSwipe,
                                 hideCurrentOverlays =
                                     HideCurrentOverlays.Some(Overlays.QuickSettingsShade),
                             ),

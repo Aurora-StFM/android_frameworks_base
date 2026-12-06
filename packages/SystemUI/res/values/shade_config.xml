@@ -54,5 +54,6 @@
      - Swiping from the start edge to this boundary opens Notifications.
      - Swiping from this boundary to the end edge opens Quick Settings.
     -->
-    <item name="config_invocationGestureSplitRatio" format="float" type="dimen">0.75</item>
+    <!-- SomethingOS: split at the centre of the screen, as in NothingOS (was 0.75) -->
+    <item name="config_invocationGestureSplitRatio" format="float" type="dimen">0.5</item>
 </resources>

@@ -24,6 +24,7 @@ import com.android.compose.animation.scene.UserActionResult.HideOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.somethingos.SomethingTransitionKeys
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.TopEdgeEndHalf
 import com.android.systemui.scene.ui.viewmodel.UserActionsViewModel
 import dagger.assisted.AssistedFactory
@@ -48,6 +49,7 @@ class NotificationsShadeOverlayActionsViewModel @AssistedInject constructor() :
                 Swipe.Start to
                     ShowOverlay(
                         Overlays.QuickSettingsShade,
+                        transitionKey = SomethingTransitionKeys.SideSwipe,
                         hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.NotificationsShade),
                     ),
             )

@@ -13,6 +13,11 @@ import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.panels.ui.viewmodel.AnimateQsTilesViewModel
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.compose.animation.scene.Edge
+import com.android.systemui.notifications.ui.composable.NotificationsShade
+import com.android.systemui.qs.ui.composable.QuickSettingsShade
+import com.android.systemui.somethingos.SomethingTransitionKeys
+import com.android.systemui.somethingos.somethingSideSwipeTransition
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.shared.model.TransitionKeys
 import com.android.systemui.scene.shared.model.TransitionKeys.SlightlyFasterShadeTransition
@@ -407,6 +412,33 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
             }
 
             // Overlay transitions
+
+            // SomethingOS: sideways swipes between the Separate panels slide them, as in
+            // NothingOS (QS sits on the right, notifications on the left)
+            from(
+                Overlays.NotificationsShade,
+                to = Overlays.QuickSettingsShade,
+                key = SomethingTransitionKeys.SideSwipe,
+            ) {
+                somethingSideSwipeTransition(
+                    enteringPanel = QuickSettingsShade.Elements.Panel,
+                    enteringFrom = Edge.Right,
+                    leavingPanel = NotificationsShade.Elements.Panel,
+                    leavingTo = Edge.Left,
+                )
+            }
+            from(
+                Overlays.QuickSettingsShade,
+                to = Overlays.NotificationsShade,
+                key = SomethingTransitionKeys.SideSwipe,
+            ) {
+                somethingSideSwipeTransition(
+                    enteringPanel = NotificationsShade.Elements.Panel,
+                    enteringFrom = Edge.Left,
+                    leavingPanel = QuickSettingsShade.Elements.Panel,
+                    leavingTo = Edge.Right,
+                )
+            }
 
             to(Overlays.QuickActions) { toQuickActionsTransition() }
 
