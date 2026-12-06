@@ -27,7 +27,8 @@ import org.json.JSONObject
  *
  * Android already saves the tile order and which tiles are wide (2x1); a card is a tile listed
  * here. A slider's index is the position in the tile list it's placed before; -1 (or no value)
- * means "not moved yet", and the default position is used (see [somethingDefaultSliderIndex]).
+ * means "not moved yet", and the default position is used (see [somethingDefaultSliderIndex]);
+ * -2 means removed.
  */
 data class SomethingQsLayoutModel(
     val cards: Set<String> = emptySet(),

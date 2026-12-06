@@ -105,6 +105,7 @@ import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayActionsViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayContentViewModel
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.LocalSomethingLiveTiles
 import com.android.systemui.somethingos.LocalSomethingQsSliders
 import com.android.systemui.somethingos.somethingQsSliderContent
 import com.android.systemui.scene.shared.model.Overlays
@@ -308,13 +309,20 @@ private fun ContentScope.QuickSettingsContainer(
     ) { state ->
         when (state) {
             ShadeBodyState.Editing -> {
-                // SomethingOS: the tall sliders keep their place in edit mode
+                // SomethingOS: the tall sliders keep their place in edit mode, and tiles are
+                // drawn live (NothingOS)
+                val tileViewModels = containerViewModel.tileGridViewModel.tileViewModels
+                val liveTiles =
+                    remember(tileViewModels.map { it.spec }) {
+                        tileViewModels.associateBy { it.spec }
+                    }
                 CompositionLocalProvider(
                     LocalSomethingQsSliders provides
                         somethingQsSliderContent(
                             brightnessViewModel = containerViewModel.brightnessSliderViewModel,
                             extraModifier = Modifier,
-                        )
+                        ),
+                    LocalSomethingLiveTiles provides liveTiles,
                 ) {
                     EditMode(
                         viewModel = containerViewModel.editModeViewModel,

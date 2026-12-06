@@ -26,8 +26,6 @@ import com.android.systemui.qs.panels.shared.model.SizedTile
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.ui.compose.selection.PlacementEvent
 import com.android.systemui.qs.panels.ui.model.GridCell
-import com.android.systemui.qs.panels.ui.model.SomethingSliderCell
-import com.android.systemui.qs.panels.ui.model.somethingToGridCellsWithSliders
 import com.android.systemui.qs.panels.ui.model.TileGridCell
 import com.android.systemui.qs.panels.ui.model.toGridCells
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
@@ -42,8 +40,6 @@ class EditTileListState(
     initialLargeTiles: Set<TileSpec>,
     val columns: Int,
     val largeTilesSpan: Int,
-    // SomethingOS: leave room for the tall sliders, as in Quick Settings
-    private val withSliders: Boolean = false,
 ) : DragAndDropState {
     override var draggedCell by mutableStateOf<SizedTile<EditTileViewModel>?>(null)
         private set
@@ -138,8 +134,6 @@ class EditTileListState(
 
     override fun onTargeting(target: Int, insertAfter: Boolean) {
         val draggedTile = draggedCell ?: return
-        // SomethingOS: tiles can't be dropped into the sliders
-        if (_tiles.getOrNull(target) is SomethingSliderCell) return
 
         val fromIndex = indexOf(draggedTile.tile.tileSpec)
         if (fromIndex == target) {
@@ -226,16 +220,12 @@ class EditTileListState(
         return map {
                 SizedTileImpl(it, if (largeTiles.contains(it.tileSpec)) largeTilesSpan else 1)
             }
-            .toCells()
+            .toGridCells(columns)
     }
-
-    // SomethingOS: with the slider block when needed
-    private fun List<SizedTile<EditTileViewModel>>.toCells(): List<GridCell> =
-        if (withSliders) somethingToGridCellsWithSliders(columns) else toGridCells(columns)
 
     /** Regenerate the list of [GridCell] with their new potential rows */
     private fun regenerateGrid() {
-        _tiles.filterIsInstance<TileGridCell>().toCells().let {
+        _tiles.filterIsInstance<TileGridCell>().toGridCells(columns).let {
             _tiles.clear()
             _tiles.addAll(it)
         }
@@ -246,11 +236,6 @@ class EditTileListState(
      * cells before that untouched.
      */
     private fun regenerateGrid(fromIndex: Int) {
-        // SomethingOS: the slider block can move, so regenerate everything
-        if (withSliders) {
-            regenerateGrid()
-            return
-        }
         val fromRow = _tiles[fromIndex].row
         val (pre, post) = _tiles.partition { it.row < fromRow }
         post.filterIsInstance<TileGridCell>().toGridCells(columns, startingRow = fromRow).let {

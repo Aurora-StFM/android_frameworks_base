@@ -87,6 +87,11 @@ sealed interface SomethingQsPiece {
     companion object {
         const val MEDIA_VOLUME = 0
         const val BRIGHTNESS = 1
+
+        /** Slider index: not moved yet, use the default position. */
+        const val SLIDER_DEFAULT = -1
+        /** Slider index: removed in edit mode. */
+        const val SLIDER_HIDDEN = -2
     }
 }
 

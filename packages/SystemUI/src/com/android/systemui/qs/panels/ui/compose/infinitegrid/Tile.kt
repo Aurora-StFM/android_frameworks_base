@@ -101,6 +101,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.TileUiState
 import com.android.systemui.somethingos.SomethingTileColors
+import com.android.systemui.somethingos.SomethingTileSize
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
@@ -487,6 +488,62 @@ fun LargeStaticTile(
             colors = colors,
             squishiness = { 1f },
         )
+    }
+}
+
+// SomethingOS: a live tile drawn without interaction, at a NothingOS size, for edit mode. Shows
+// the tile's real state (on, off, unavailable) as NothingOS's edit mode does.
+@Composable
+fun SomethingStaticTile(
+    tile: TileViewModel,
+    size: SomethingTileSize,
+    modifier: Modifier = Modifier,
+) {
+    val resources = resources()
+    val uiState by
+        produceState(tile.currentState.toUiState(resources), tile, resources) {
+            tile.state.collect { value = it.toUiState(resources) }
+        }
+    val icon by
+        produceState(tile.currentState.toIconProvider(), tile) {
+            tile.state.collect { value = it.toIconProvider() }
+        }
+    val iconOnly = size == SomethingTileSize.Small
+    val colors = TileDefaults.getColorForState(uiState, iconOnly)
+    val shape =
+        if (size == SomethingTileSize.Card) RoundedCornerShape(SOMETHINGOS_CARD_CORNER_RADIUS)
+        else TileDefaults.animateTileShapeAsState(uiState).value
+    val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
+    Box(modifier.clip(shape).background(colors.background)) {
+        when (size) {
+            SomethingTileSize.Small ->
+                SmallTileContent(
+                    iconProvider = iconProvider,
+                    color = colors.icon,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            SomethingTileSize.Card ->
+                SomethingCardTileContent(
+                    label = uiState.label,
+                    secondaryLabel = uiState.secondaryLabel,
+                    iconProvider = iconProvider,
+                    colors = colors,
+                    iconShape = TileDefaults.animateIconShapeAsState(uiState).value,
+                )
+            else ->
+                LargeTileContent(
+                    label = uiState.label,
+                    secondaryLabel = uiState.secondaryLabel,
+                    iconProvider = iconProvider,
+                    sideDrawable = null,
+                    colors = colors,
+                    iconShape = TileDefaults.animateIconShapeAsState(uiState).value,
+                    squishiness = { 1f },
+                    modifier =
+                        Modifier.align(Alignment.CenterStart)
+                            .largeTilePadding(isDualTarget = uiState.handlesSettingsClick),
+                )
+        }
     }
 }
 

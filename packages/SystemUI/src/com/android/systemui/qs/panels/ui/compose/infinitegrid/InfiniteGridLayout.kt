@@ -167,9 +167,9 @@ constructor(
             val pieces =
                 somethingPieces(
                     tileCount = sizedTiles.size,
-                    volumeIndex = layout.volumeIndex.takeIf { it >= 0 } ?: defaultSliderIndex,
+                    volumeIndex = layout.volumeIndex.orDefaultSliderIndex(defaultSliderIndex),
                     brightnessIndex =
-                        layout.brightnessIndex.takeIf { it >= 0 } ?: defaultSliderIndex,
+                        layout.brightnessIndex.orDefaultSliderIndex(defaultSliderIndex),
                 )
             val sizes =
                 pieces.map {
@@ -267,6 +267,8 @@ constructor(
                 viewModel.resetDialogDelegateFactory.create {
                     // Clear the stack of snapshots on reset
                     snapshotViewModel.clearStack()
+                    // SomethingOS: cards and slider positions back to default too
+                    somethingQsLayoutRepository.reset()
 
                     // Automatically scroll to the top on reset
                     coroutineScope.launch { scrollState.animateScrollTo(0) }
@@ -286,28 +288,20 @@ constructor(
         val largeTiles by viewModel.iconTilesViewModel.largeTilesState
 
         val currentTiles by rememberUpdatedState(tiles.filter { it.isCurrent })
-        // SomethingOS: keep the tall sliders' place in edit mode when Quick Settings has them
+        // SomethingOS: NothingOS's free-form edit mode when Quick Settings has the sliders
         val withSliders = LocalSomethingQsSliders.current != null
         val listState =
-            remember(columns, largeTilesSpan, withSliders) {
+            remember(columns, largeTilesSpan) {
                 EditTileListState(
                     currentTiles,
                     largeTiles,
                     columns = columns,
                     largeTilesSpan = largeTilesSpan,
-                    withSliders = withSliders,
                 )
             }
         LaunchedEffect(currentTiles, largeTiles) { listState.updateTiles(currentTiles, largeTiles) }
 
-        // SomethingOS: NothingOS-style edit mode (was DefaultEditTileGrid)
-        SomethingEditTileGrid(
-            listState = listState,
-            allTiles = tiles,
-            modifier = modifier,
-            scrollState = scrollState,
-            onStopEditing = onStopEditing,
-        ) { action ->
+        val onEditAction: (EditAction) -> Unit = { action ->
             // Opening the dialog doesn't require a snapshot
             if (action != EditAction.ResetGrid) {
                 snapshotViewModel.takeSnapshot(currentTiles.map { it.tileSpec }, largeTiles)
@@ -334,6 +328,33 @@ constructor(
                 }
             }
         }
+
+        if (withSliders && columns >= 4) {
+            // SomethingOS: NothingOS's edit mode on the free-form grid (see SomethingQsLayout)
+            val somethingLayout by somethingQsLayoutRepository.layout.collectAsStateWithLifecycle()
+            SomethingFreeFormEditGrid(
+                listState = listState,
+                allTiles = tiles,
+                largeTiles = largeTiles,
+                columns = columns,
+                layout = somethingLayout,
+                modifier = modifier,
+                onStopEditing = onStopEditing,
+                onEditAction = onEditAction,
+                onSetCard = { spec, isCard -> somethingQsLayoutRepository.setCard(spec.spec, isCard) },
+                onSetSliderIndex = somethingQsLayoutRepository::setSliderIndex,
+            )
+        } else {
+            // SomethingOS: NothingOS-style edit mode (was DefaultEditTileGrid)
+            SomethingEditTileGrid(
+                listState = listState,
+                allTiles = tiles,
+                modifier = modifier,
+                scrollState = scrollState,
+                onStopEditing = onStopEditing,
+                onEditAction = onEditAction,
+            )
+        }
     }
 }
 
@@ -343,3 +364,8 @@ private fun SomethingQsPiece.gridKey(sizedTiles: List<SizedTileImpl<TileViewMode
         is SomethingQsPiece.Tile -> sizedTiles[index].tile.spec
         is SomethingQsPiece.Slider -> "somethingos_slider_$slider"
     }
+
+// SomethingOS: a saved slider index, or the default position if it hasn't been moved
+// (a removed slider stays negative, so it's left out)
+internal fun Int.orDefaultSliderIndex(default: Int): Int =
+    if (this == SomethingQsPiece.SLIDER_DEFAULT) default else this

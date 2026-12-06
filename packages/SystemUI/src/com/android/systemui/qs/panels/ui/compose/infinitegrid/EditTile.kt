@@ -30,6 +30,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -47,6 +48,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -73,6 +75,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -83,6 +87,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
@@ -121,6 +126,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -160,6 +166,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.zIndex
 import com.android.compose.gesture.effect.rememberOffsetOverscrollEffectFactory
@@ -206,17 +213,27 @@ import com.android.systemui.qs.panels.ui.compose.selection.selectableTile
 import com.android.systemui.qs.panels.ui.model.GridCell
 import com.android.systemui.qs.panels.ui.model.SpacerGridCell
 import com.android.systemui.qs.panels.ui.model.TileGridCell
-import com.android.systemui.qs.panels.ui.model.SomethingSliderCell
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModelConstants.APP_ICON_INLINE_CONTENT_ID
 import com.android.systemui.qs.panels.ui.viewmodel.EditTopBarActionViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.InfiniteGridSnapshotViewModel
+import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.shared.model.TileCategory
 import com.android.systemui.qs.shared.model.groupAndSort
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.LocalSomethingLiveTiles
 import com.android.systemui.somethingos.LocalSomethingQsSliders
+import com.android.systemui.somethingos.SomethingPlacement
+import com.android.systemui.somethingos.SomethingQsLayoutModel
+import com.android.systemui.somethingos.SomethingQsPiece
+import com.android.systemui.somethingos.SomethingQsSliderContent
+import com.android.systemui.somethingos.SomethingTileSize
+import com.android.systemui.somethingos.rowCount
+import com.android.systemui.somethingos.somethingDefaultSliderIndex
+import com.android.systemui.somethingos.somethingPieces
+import com.android.systemui.somethingos.somethingPlace
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -906,8 +923,6 @@ fun LazyGridScope.EditTiles(
                         detectTapGestures(onTap = { selectionState.onTap(index) })
                     }
                 )
-            // SomethingOS: the top cell draws the whole two-row slider, overflowing downwards
-            is SomethingSliderCell -> SomethingSliderGridCell(cell)
         }
     }
 }
@@ -1610,25 +1625,407 @@ private fun SomethingAddTilesSheet(content: @Composable () -> Unit) {
     }
 }
 
-/** A tall slider in the edit grid; see [SomethingSliderCell]. */
+// SomethingOS: NothingOS's edit mode on the free-form grid (see SomethingQsLayout). Pieces are
+// drawn as they look in Quick Settings at the same spacing; each has a remove badge (top start)
+// and tiles a resize badge (bottom end) cycling small -> wide -> card. Long press and drag moves
+// a piece, the others make room; the order is saved when the piece is let go (tile order through
+// Android, slider positions in SomethingQsLayoutRepository). Removed sliders can be added back
+// from the add sheet.
+
+private sealed interface SomethingPieceRef {
+    data class Tile(val spec: TileSpec) : SomethingPieceRef
+
+    data class Slider(val slider: Int) : SomethingPieceRef
+}
+
+/** Tiles that can't be 2x2 cards (NothingOS: the ringer tile is 1x1 or 2x1 only). */
+private val SOMETHINGOS_NON_CARD_TILES = setOf("ringer", "sound_mode")
+
 @Composable
-private fun SomethingSliderGridCell(cell: SomethingSliderCell) {
+fun SomethingFreeFormEditGrid(
+    listState: EditTileListState,
+    allTiles: List<EditTileViewModel>,
+    largeTiles: Set<TileSpec>,
+    columns: Int,
+    layout: SomethingQsLayoutModel,
+    modifier: Modifier = Modifier,
+    onStopEditing: () -> Unit = {},
+    onEditAction: (EditAction) -> Unit = {},
+    onSetCard: (TileSpec, Boolean) -> Unit = { _, _ -> },
+    onSetSliderIndex: (slider: Int, index: Int) -> Unit = { _, _ -> },
+) {
+    val liveTiles = LocalSomethingLiveTiles.current
     val sliders = LocalSomethingQsSliders.current
-    if (!cell.isTop || sliders == null) {
-        SpacerGridCell()
-        return
-    }
-    Box(
-        Modifier.height(TileHeight)
-            .fillMaxWidth()
-            .wrapContentHeight(align = Alignment.Top, unbounded = true)
-    ) {
-        val sliderModifier =
-            Modifier.fillMaxWidth().requiredHeight(TileHeight * 2 + TileArrangementPadding)
-        if (cell.slider == 0) {
-            sliders.mediaVolume(sliderModifier)
-        } else {
-            sliders.brightness(sliderModifier)
+    val currentTiles = allTiles.filter { it.isCurrent }
+    val currentSpecs = currentTiles.map { it.tileSpec }
+    val editTilesBySpec = allTiles.associateBy { it.tileSpec }
+
+    fun sizeOfTile(spec: TileSpec): SomethingTileSize =
+        when {
+            spec !in largeTiles -> SomethingTileSize.Small
+            spec.spec in layout.cards -> SomethingTileSize.Card
+            else -> SomethingTileSize.Wide
         }
+
+    fun sizeOf(ref: SomethingPieceRef): SomethingTileSize =
+        when (ref) {
+            is SomethingPieceRef.Tile -> sizeOfTile(ref.spec)
+            is SomethingPieceRef.Slider -> SomethingTileSize.Tall
+        }
+
+    val baseOrder: List<SomethingPieceRef> =
+        remember(currentSpecs, largeTiles, layout, columns) {
+            val defaultIndex =
+                somethingDefaultSliderIndex(currentSpecs.map { sizeOfTile(it) }, columns)
+            somethingPieces(
+                    tileCount = currentSpecs.size,
+                    volumeIndex = layout.volumeIndex.orDefaultSliderIndex(defaultIndex),
+                    brightnessIndex = layout.brightnessIndex.orDefaultSliderIndex(defaultIndex),
+                )
+                .map {
+                    when (it) {
+                        is SomethingQsPiece.Tile -> SomethingPieceRef.Tile(currentSpecs[it.index])
+                        is SomethingQsPiece.Slider -> SomethingPieceRef.Slider(it.slider)
+                    }
+                }
+        }
+
+    var dragOrder by remember { mutableStateOf<List<SomethingPieceRef>?>(null) }
+    var dragged by remember { mutableStateOf<SomethingPieceRef?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragOrigin by remember { mutableStateOf(IntOffset.Zero) }
+    var showAddSheet by remember { mutableStateOf(false) }
+    val order = dragOrder ?: baseOrder
+    val sizes = order.map { sizeOf(it) }
+    val placements = somethingPlace(sizes, columns)
+
+    val columnSpacing = dimensionResource(R.dimen.qs_tile_margin_horizontal)
+    val rowSpacing = dimensionResource(R.dimen.qs_tile_margin_vertical)
+    val hiddenSliders =
+        listOf(SomethingQsPiece.MEDIA_VOLUME, SomethingQsPiece.BRIGHTNESS).filter { slider ->
+            order.none { it == SomethingPieceRef.Slider(slider) }
+        }
+
+    fun commit(newOrder: List<SomethingPieceRef>) {
+        if (newOrder == baseOrder) return
+        val newSpecs = newOrder.filterIsInstance<SomethingPieceRef.Tile>().map { it.spec }
+        if (newSpecs != currentSpecs) onEditAction(EditAction.SetTiles(newSpecs))
+        newOrder.forEachIndexed { index, ref ->
+            if (ref is SomethingPieceRef.Slider) {
+                val tilesBefore = newOrder.take(index).count { it is SomethingPieceRef.Tile }
+                onSetSliderIndex(ref.slider, tilesBefore)
+            }
+        }
+    }
+
+    fun cycleSize(spec: TileSpec) {
+        val current = sizeOfTile(spec)
+        when (current.next(canBeCard = spec.spec !in SOMETHINGOS_NON_CARD_TILES)) {
+            SomethingTileSize.Wide -> onEditAction(EditAction.ResizeTile(spec, toIcon = false))
+            SomethingTileSize.Card -> onSetCard(spec, true)
+            else -> {
+                if (current == SomethingTileSize.Card) onSetCard(spec, false)
+                onEditAction(EditAction.ResizeTile(spec, toIcon = true))
+            }
+        }
+    }
+
+    Box(modifier.fillMaxSize().sysuiResTag(EDIT_MODE_ROOT_TEST_TAG)) {
+        Column(Modifier.fillMaxSize()) {
+            SomethingEditTopBar(
+                addSheetShown = showAddSheet,
+                onAdd = { showAddSheet = !showAddSheet },
+                onReset = { onEditAction(EditAction.ResetGrid) },
+                onSave = onStopEditing,
+            )
+            Column(
+                Modifier.fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState(), enabled = dragged == null)
+            ) {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    val density = LocalDensity.current
+                    val columnGap = with(density) { columnSpacing.roundToPx() }
+                    val rowGap = with(density) { rowSpacing.roundToPx() }
+                    val rowHeight = with(density) { TileHeight.roundToPx() }
+                    val cellWidth = ((constraints.maxWidth - columnGap * (columns - 1)) / columns)
+                    fun pieceOrigin(p: SomethingPlacement) =
+                        IntOffset(p.column * (cellWidth + columnGap), p.row * (rowHeight + rowGap))
+                    fun pieceSizeOf(p: SomethingPlacement) =
+                        IntSize(
+                            cellWidth * p.width + columnGap * (p.width - 1),
+                            rowHeight * p.height + rowGap * (p.height - 1),
+                        )
+                    val rows = placements.rowCount()
+                    val gridHeight = (rowHeight * rows + rowGap * (rows - 1)).coerceAtLeast(0)
+
+                    // Latest values for the gesture callbacks, which outlive recompositions.
+                    val currentOrder by rememberUpdatedState(order)
+                    val currentPlacements by rememberUpdatedState(placements)
+                    fun startDrag(ref: SomethingPieceRef) {
+                        val index = currentOrder.indexOf(ref)
+                        if (index < 0) return
+                        dragOrder = currentOrder
+                        dragged = ref
+                        dragOffset = Offset.Zero
+                        dragOrigin = pieceOrigin(currentPlacements[index])
+                    }
+                    fun moveDrag(amount: Offset) {
+                        dragOffset += amount
+                        val ref = dragged ?: return
+                        val current = dragOrder ?: return
+                        val index = current.indexOf(ref)
+                        if (index < 0) return
+                        val size = pieceSizeOf(currentPlacements[index])
+                        val centre =
+                            Offset(
+                                dragOrigin.x + dragOffset.x + size.width / 2f,
+                                dragOrigin.y + dragOffset.y + size.height / 2f,
+                            )
+                        val target =
+                            current.indices.firstOrNull { other ->
+                                if (other == index) return@firstOrNull false
+                                val o = pieceOrigin(currentPlacements[other])
+                                val s = pieceSizeOf(currentPlacements[other])
+                                Rect(
+                                        o.x.toFloat(),
+                                        o.y.toFloat(),
+                                        (o.x + s.width).toFloat(),
+                                        (o.y + s.height).toFloat(),
+                                    )
+                                    .contains(centre)
+                            }
+                        if (target != null) {
+                            dragOrder = current.toMutableList().apply { add(target, removeAt(index)) }
+                        }
+                    }
+                    fun endDrag() {
+                        dragOrder?.let { commit(it) }
+                        dragOrder = null
+                        dragged = null
+                        dragOffset = Offset.Zero
+                    }
+                    val onStart by rememberUpdatedState(::startDrag)
+                    val onMove by rememberUpdatedState(::moveDrag)
+                    val onEnd by rememberUpdatedState(::endDrag)
+
+                    Box(
+                        Modifier.fillMaxWidth().height(with(density) { gridHeight.toDp() })
+                    ) {
+                        order.forEachIndexed { index, ref ->
+                            key(ref) {
+                                val placement = placements[index]
+                                val isDragged = ref == dragged
+                                val animatedOrigin by
+                                    animateIntOffsetAsState(
+                                        pieceOrigin(placement),
+                                        label = "QSEditPiecePosition",
+                                    )
+                                val pieceSize = pieceSizeOf(placement)
+                                Box(
+                                    Modifier.offset {
+                                            if (isDragged) {
+                                                dragOrigin +
+                                                    IntOffset(
+                                                        dragOffset.x.roundToInt(),
+                                                        dragOffset.y.roundToInt(),
+                                                    )
+                                            } else {
+                                                animatedOrigin
+                                            }
+                                        }
+                                        .size(
+                                            with(density) { pieceSize.width.toDp() },
+                                            with(density) { pieceSize.height.toDp() },
+                                        )
+                                        .zIndex(if (isDragged) 1f else 0f)
+                                ) {
+                                    SomethingEditPieceContent(
+                                        ref = ref,
+                                        size = sizes[index],
+                                        liveTiles = liveTiles,
+                                        editTiles = editTilesBySpec,
+                                        sliders = sliders,
+                                    )
+                                    // Covers the piece, so sliders don't react while editing
+                                    Box(
+                                        Modifier.matchParentSize().pointerInput(ref) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { onStart(ref) },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    onMove(amount)
+                                                },
+                                                onDragEnd = { onEnd() },
+                                                onDragCancel = { onEnd() },
+                                            )
+                                        }
+                                    )
+                                    if (!isDragged) {
+                                        val removable =
+                                            when (ref) {
+                                                is SomethingPieceRef.Tile ->
+                                                    editTilesBySpec[ref.spec]?.isRemovable == true
+                                                is SomethingPieceRef.Slider -> true
+                                            }
+                                        if (removable) {
+                                            SomethingEditBadge(
+                                                iconRes = R.drawable.somethingos_ic_qs_edit_remove,
+                                                contentDescription =
+                                                    stringResource(
+                                                        R.string.somethingos_qs_edit_remove
+                                                    ),
+                                                modifier =
+                                                    Modifier.align(Alignment.TopStart)
+                                                        .offset(x = (-6).dp, y = (-6).dp),
+                                            ) {
+                                                when (ref) {
+                                                    is SomethingPieceRef.Tile ->
+                                                        onEditAction(EditAction.RemoveTile(ref.spec))
+                                                    is SomethingPieceRef.Slider ->
+                                                        onSetSliderIndex(
+                                                            ref.slider,
+                                                            SomethingQsPiece.SLIDER_HIDDEN,
+                                                        )
+                                                }
+                                            }
+                                        }
+                                        if (ref is SomethingPieceRef.Tile) {
+                                            SomethingEditBadge(
+                                                iconRes = R.drawable.somethingos_ic_qs_edit_resize,
+                                                contentDescription =
+                                                    stringResource(
+                                                        R.string.somethingos_qs_edit_resize
+                                                    ),
+                                                modifier =
+                                                    Modifier.align(Alignment.BottomEnd)
+                                                        .offset(x = 6.dp, y = 6.dp),
+                                            ) {
+                                                cycleSize(ref.spec)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.systemBars))
+            }
+        }
+
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showAddSheet,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            SomethingAddTilesSheet {
+                if (hiddenSliders.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    ) {
+                        hiddenSliders.forEach { slider ->
+                            TextButton(
+                                onClick = { onSetSliderIndex(slider, currentSpecs.size) },
+                                colors =
+                                    ButtonDefaults.textButtonColors(
+                                        containerColor =
+                                            colorResource(R.color.somethingos_qs_tile_icon_circle),
+                                        contentColor =
+                                            colorResource(R.color.somethingos_qs_tile_label),
+                                    ),
+                            ) {
+                                Text(
+                                    text =
+                                        stringResource(
+                                            if (slider == SomethingQsPiece.MEDIA_VOLUME) {
+                                                R.string.somethingos_qs_media_volume
+                                            } else {
+                                                R.string.somethingos_qs_brightness
+                                            }
+                                        ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+                AvailableTileGrid(
+                    allTiles,
+                    rememberSelectionState(),
+                    columns,
+                    canLayoutTile = true,
+                    { onEditAction(EditAction.AddTile(it)) }, // Add to the end
+                    listState,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SomethingEditPieceContent(
+    ref: SomethingPieceRef,
+    size: SomethingTileSize,
+    liveTiles: Map<TileSpec, TileViewModel>?,
+    editTiles: Map<TileSpec, EditTileViewModel>,
+    sliders: SomethingQsSliderContent?,
+) {
+    when (ref) {
+        is SomethingPieceRef.Tile -> {
+            val live = liveTiles?.get(ref.spec)
+            if (live != null) {
+                SomethingStaticTile(live, size, Modifier.fillMaxSize())
+            } else {
+                // No live tile (yet): a plain tile with the name
+                Box(
+                    Modifier.fillMaxSize()
+                        .clip(RoundedCornerShape(InactiveTileCornerRadius))
+                        .background(colorResource(R.color.somethingos_qs_tile)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = editTiles[ref.spec]?.label?.text ?: ref.spec.spec,
+                        color = colorResource(R.color.somethingos_qs_tile_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        is SomethingPieceRef.Slider ->
+            if (ref.slider == SomethingQsPiece.MEDIA_VOLUME) {
+                sliders?.mediaVolume?.invoke(Modifier.fillMaxSize())
+            } else {
+                sliders?.brightness?.invoke(Modifier.fillMaxSize())
+            }
+    }
+}
+
+/** A small round badge on a piece in edit mode (remove or resize). */
+@Composable
+private fun SomethingEditBadge(
+    iconRes: Int,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier =
+            modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(colorResource(R.color.somethingos_qs_tile_icon_circle))
+                .clickable(onClickLabel = contentDescription, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = colorResource(R.color.somethingos_qs_tile_label),
+            modifier = Modifier.size(14.dp),
+        )
     }
 }

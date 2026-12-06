@@ -18,4 +18,10 @@
     <string name="somethingos_qs_edit_reset">Reset tiles</string>
     <!-- Quick Settings edit mode: hint at the top of the sheet of tiles to add -->
     <string name="somethingos_qs_edit_add_hint">Tap or hold and drag to add, rearrange tiles</string>
+    <!-- Quick Settings edit mode: content description of the badge that removes a tile or slider -->
+    <string name="somethingos_qs_edit_remove">Remove</string>
+    <!-- Quick Settings edit mode: content description of the badge that changes a tile's size -->
+    <string name="somethingos_qs_edit_resize">Change size</string>
+    <!-- Quick Settings: name of the tall brightness slider, e.g. in the add sheet -->
+    <string name="somethingos_qs_brightness">Brightness</string>
 </resources>
