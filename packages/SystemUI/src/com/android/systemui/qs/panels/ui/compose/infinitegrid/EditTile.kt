@@ -1967,10 +1967,22 @@ fun SomethingFreeFormEditGrid(
     val currentSpecs = currentTiles.map { it.tileSpec }
     val editTilesBySpec = allTiles.associateBy { it.tileSpec }
 
+    // The gesture callbacks below outlive the composition they were made in, and the Compose
+    // compiler can keep reusing the first reference to a local function, whose values would then
+    // be the first ones (no tiles yet: dropping from the picker replaced every tile with the one
+    // dropped, and Android forgot the removed tiles' sizes). So everything they use that changes
+    // is read through these.
+    val latestCurrentSpecs by rememberUpdatedState(currentSpecs)
+    val latestLargeTiles by rememberUpdatedState(largeTiles)
+    val latestLayout by rememberUpdatedState(layout)
+    val latestOnEditAction by rememberUpdatedState(onEditAction)
+    val latestOnSetCard by rememberUpdatedState(onSetCard)
+    val latestOnSetSliderPositions by rememberUpdatedState(onSetSliderPositions)
+
     fun sizeOfTile(spec: TileSpec): SomethingTileSize =
         when {
-            spec !in largeTiles -> SomethingTileSize.Small
-            spec.spec in layout.cards -> SomethingTileSize.Card
+            spec !in latestLargeTiles -> SomethingTileSize.Small
+            spec.spec in latestLayout.cards -> SomethingTileSize.Card
             else -> SomethingTileSize.Wide
         }
 
@@ -1997,6 +2009,7 @@ fun SomethingFreeFormEditGrid(
                     }
                 }
         }
+    val latestBaseOrder by rememberUpdatedState(baseOrder)
 
     var dragOrder by remember { mutableStateOf<List<SomethingPieceRef>?>(null) }
     var dragged by remember { mutableStateOf<SomethingPieceRef?>(null) }
@@ -2024,12 +2037,14 @@ fun SomethingFreeFormEditGrid(
         }
 
     fun commit(newOrder: List<SomethingPieceRef>) {
+        val baseOrder = latestBaseOrder
+        val currentSpecs = latestCurrentSpecs
         if (newOrder == baseOrder) return
         val newSpecs = newOrder.filterIsInstance<SomethingPieceRef.Tile>().map { it.spec }
         // Moving and adding never removes a tile. An order missing some would remove them, and
         // Android forgets the size of a removed tile, so don't apply it.
         if (!newSpecs.containsAll(currentSpecs)) return
-        if (newSpecs != currentSpecs) onEditAction(EditAction.SetTiles(newSpecs))
+        if (newSpecs != currentSpecs) latestOnEditAction(EditAction.SetTiles(newSpecs))
         // Each slider's index is the number of tiles before it; a removed slider stays removed.
         fun indexOf(slider: Int): Int {
             val at = newOrder.indexOf(SomethingPieceRef.Slider(slider))
@@ -2038,7 +2053,7 @@ fun SomethingFreeFormEditGrid(
         }
         val volumeAt = newOrder.indexOf(SomethingPieceRef.Slider(SomethingQsPiece.MEDIA_VOLUME))
         val brightnessAt = newOrder.indexOf(SomethingPieceRef.Slider(SomethingQsPiece.BRIGHTNESS))
-        onSetSliderPositions(
+        latestOnSetSliderPositions(
             indexOf(SomethingQsPiece.MEDIA_VOLUME),
             indexOf(SomethingQsPiece.BRIGHTNESS),
             brightnessAt in 0 until volumeAt,
@@ -2048,11 +2063,12 @@ fun SomethingFreeFormEditGrid(
     fun cycleSize(spec: TileSpec) {
         val current = sizeOfTile(spec)
         when (current.next(canBeCard = spec.spec !in SOMETHINGOS_NON_CARD_TILES)) {
-            SomethingTileSize.Wide -> onEditAction(EditAction.ResizeTile(spec, toIcon = false))
-            SomethingTileSize.Card -> onSetCard(spec, true)
+            SomethingTileSize.Wide ->
+                latestOnEditAction(EditAction.ResizeTile(spec, toIcon = false))
+            SomethingTileSize.Card -> latestOnSetCard(spec, true)
             else -> {
-                if (current == SomethingTileSize.Card) onSetCard(spec, false)
-                onEditAction(EditAction.ResizeTile(spec, toIcon = true))
+                if (current == SomethingTileSize.Card) latestOnSetCard(spec, false)
+                latestOnEditAction(EditAction.ResizeTile(spec, toIcon = true))
             }
         }
     }
@@ -2079,7 +2095,7 @@ fun SomethingFreeFormEditGrid(
         }
         val column = (local.x / (m.cellWidth + m.columnGap)).toInt().coerceIn(0, columns - 1)
         val row = (local.y / (m.rowHeight + m.rowGap)).toInt().coerceAtLeast(0)
-        val base = baseOrder.filter { it != ref }
+        val base = latestBaseOrder.filter { it != ref }
         val at =
             somethingPlace(base.map { sizeOf(it) }, columns)
                 .indexOfFirst { p ->
