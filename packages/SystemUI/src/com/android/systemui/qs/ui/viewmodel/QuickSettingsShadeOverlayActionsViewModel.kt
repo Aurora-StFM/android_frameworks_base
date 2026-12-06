@@ -54,13 +54,12 @@ constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewM
 
                     if (!isEditing) {
                         // SomethingOS: swipe sideways back to notifications, as in NothingOS
+                        // ReplaceByOverlay runs one overlay-to-overlay transition (our slide).
                         put(
                             Swipe.End,
-                            ShowOverlay(
+                            UserActionResult.ReplaceByOverlay(
                                 Overlays.NotificationsShade,
                                 transitionKey = SomethingTransitionKeys.SideSwipe,
-                                hideCurrentOverlays =
-                                    HideCurrentOverlays.Some(Overlays.QuickSettingsShade),
                             ),
                         )
                     }

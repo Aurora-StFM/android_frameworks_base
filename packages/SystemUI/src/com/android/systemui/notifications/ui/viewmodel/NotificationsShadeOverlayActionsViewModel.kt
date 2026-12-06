@@ -45,12 +45,12 @@ class NotificationsShadeOverlayActionsViewModel @AssistedInject constructor() :
                         hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.NotificationsShade),
                     ),
                 // SomethingOS: swipe sideways to Quick Settings, as in NothingOS (it sits on
-                // the end side, so swipe towards the start)
+                // the end side, so swipe towards the start). ReplaceByOverlay, unlike
+                // ShowOverlay + hide, runs one overlay-to-overlay transition (our slide).
                 Swipe.Start to
-                    ShowOverlay(
+                    UserActionResult.ReplaceByOverlay(
                         Overlays.QuickSettingsShade,
                         transitionKey = SomethingTransitionKeys.SideSwipe,
-                        hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.NotificationsShade),
                     ),
             )
         )
