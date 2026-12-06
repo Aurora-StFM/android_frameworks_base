@@ -47,6 +47,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -121,6 +122,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1927,6 +1929,12 @@ private fun SomethingPickerItem(
 // from the add sheet. Holding a tile or slider in the sheet and dragging it into the grid puts it
 // where it's dropped. While anything is dragged, faint lines show the grid's cells.
 
+/** How close to the top or bottom edge a dragged piece starts the edit grid scrolling. */
+private val EDGE_SCROLL_ZONE = 72.dp
+
+/** The most the edit grid scrolls per frame while a piece is held at an edge. */
+private val EDGE_SCROLL_MAX_STEP = 14.dp
+
 /** Cell sizes of the free-form grid in pixels, for finding the cell under a finger. */
 private data class SomethingGridMetrics(
     val cellWidth: Int,
@@ -2025,6 +2033,11 @@ fun SomethingFreeFormEditGrid(
     var gridCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var gridMetrics by remember { mutableStateOf<SomethingGridMetrics?>(null) }
+    // The scrolling part of edit mode, and where the finger is on a piece being dragged, so the
+    // grid can scroll by itself while a piece is held near its top or bottom edge
+    val gridScroll = rememberScrollState()
+    var viewportCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var dragTouch by remember { mutableStateOf(Offset.Zero) }
     val order = dragOrder ?: baseOrder
     val sizes = order.map { sizeOf(it) }
     val placements = somethingPlace(sizes, columns)
@@ -2163,7 +2176,8 @@ fun SomethingFreeFormEditGrid(
             Column(
                 Modifier.fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState(), enabled = !anyDrag)
+                    .onGloballyPositioned { viewportCoordinates = it }
+                    .verticalScroll(gridScroll, enabled = !anyDrag)
             ) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     val density = LocalDensity.current
@@ -2234,6 +2248,53 @@ fun SomethingFreeFormEditGrid(
                     val onStart by rememberUpdatedState(::startDrag)
                     val onMove by rememberUpdatedState(::moveDrag)
                     val onEnd by rememberUpdatedState(::endDrag)
+
+                    // While a piece is held within EDGE_SCROLL_ZONE of the top or bottom of the
+                    // visible part, scroll that way, faster the closer it is to the edge. The
+                    // piece stays under the finger, and where it would go is worked out again.
+                    val edgeZone = with(density) { EDGE_SCROLL_ZONE.toPx() }
+                    val maxStep = with(density) { EDGE_SCROLL_MAX_STEP.toPx() }
+                    LaunchedEffect(anyDrag) {
+                        if (!anyDrag) return@LaunchedEffect
+                        while (true) {
+                            withFrameNanos {}
+                            val viewport = viewportCoordinates?.takeIf { it.isAttached } ?: continue
+                            val finger =
+                                when {
+                                    pickerDragged != null -> pickerPointer
+                                    dragged != null -> {
+                                        val grid =
+                                            gridCoordinates?.takeIf { it.isAttached } ?: continue
+                                        grid.localToRoot(
+                                            Offset(dragOrigin.x.toFloat(), dragOrigin.y.toFloat()) +
+                                                dragTouch +
+                                                dragOffset
+                                        )
+                                    }
+                                    else -> break
+                                }
+                            val y = finger.y - viewport.positionInRoot().y
+                            val height = viewport.size.height
+                            val step =
+                                when {
+                                    y < edgeZone ->
+                                        -maxStep * ((edgeZone - y) / edgeZone).coerceIn(0f, 1f)
+                                    y > height - edgeZone ->
+                                        maxStep *
+                                            ((y - (height - edgeZone)) / edgeZone).coerceIn(0f, 1f)
+                                    else -> 0f
+                                }
+                            if (step == 0f) continue
+                            val scrolled = gridScroll.scrollBy(step)
+                            if (scrolled == 0f) continue
+                            if (dragged != null) {
+                                // The grid moved under the finger; keep the piece with it
+                                onMove(Offset(0f, scrolled))
+                            } else {
+                                onPickerMove(pickerPointer)
+                            }
+                        }
+                    }
 
                     Box(
                         Modifier.fillMaxWidth()
@@ -2324,7 +2385,10 @@ fun SomethingFreeFormEditGrid(
                                         Box(
                                             Modifier.matchParentSize().pointerInput(ref) {
                                                 detectDragGesturesAfterLongPress(
-                                                    onDragStart = { onStart(ref) },
+                                                    onDragStart = { touch ->
+                                                        dragTouch = touch
+                                                        onStart(ref)
+                                                    },
                                                     onDrag = { change, amount ->
                                                         change.consume()
                                                         onMove(amount)
