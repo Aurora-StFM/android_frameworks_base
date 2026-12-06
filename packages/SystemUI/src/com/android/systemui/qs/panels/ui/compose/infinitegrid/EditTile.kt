@@ -140,7 +140,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.MeasureScope
@@ -169,6 +172,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntSize
@@ -1606,8 +1610,10 @@ private fun SomethingEditTopBar(
 }
 
 /**
- * The tiles to add, in a black sheet over the whole panel, as in NothingOS. Dragging the top
- * (handle and hint) down far enough closes it ([onDismiss]); otherwise it springs back.
+ * The tiles to add, in a black sheet over the whole panel, as in NothingOS. It follows the finger
+ * down when its top (handle and hint) is dragged, or when the list is pulled down while already at
+ * its start; let go after a short pull or a flick down and it closes ([onDismiss]), otherwise it
+ * springs back.
  */
 @Composable
 private fun SomethingAddTilesSheet(
@@ -1618,6 +1624,9 @@ private fun SomethingAddTilesSheet(
     // Edit mode sits inside the panel's side padding; the sheet reaches past it to the panel's
     // edges, so the edges of the tiles behind (and their badges) don't show at the sides.
     val sidePadding = dimensionResource(R.dimen.overlay_qs_layout_horizontal_padding)
+    val density = LocalDensity.current
+    val flingVelocity = with(density) { SHEET_DISMISS_VELOCITY.toPx() }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
     BoxWithConstraints(
         modifier.fillMaxWidth().layout { measurable, constraints ->
             val extra = sidePadding.roundToPx()
@@ -1627,17 +1636,67 @@ private fun SomethingAddTilesSheet(
             layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
         }
     ) {
-        val maxHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
-        var heightFraction by remember { mutableStateOf(1f) }
-        val animatedFraction by
-            animateFloatAsState(heightFraction, label = "QSEditAddSheetHeight")
+        val maxHeightPx = with(density) { maxHeight.toPx() }
+        // How far the sheet has been pulled down, in pixels
+        var pull by remember { mutableStateOf(0f) }
         var dragging by remember { mutableStateOf(false) }
+        val animatedPull by animateFloatAsState(pull, label = "QSEditAddSheetPull")
+
+        fun settle(velocityY: Float) {
+            dragging = false
+            if (pull > maxHeightPx * SHEET_DISMISS_FRACTION || velocityY > flingVelocity) {
+                // Closing slides the sheet out from where it is
+                currentOnDismiss()
+            } else {
+                pull = 0f
+            }
+        }
+
+        val listConnection =
+            remember(maxHeightPx, flingVelocity) {
+                object : NestedScrollConnection {
+                    // Pushing back up while the sheet is pulled down moves the sheet first
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (source != NestedScrollSource.UserInput || available.y >= 0f) {
+                            return Offset.Zero
+                        }
+                        if (pull <= 0f) return Offset.Zero
+                        val used = maxOf(available.y, -pull)
+                        pull += used
+                        dragging = true
+                        return Offset(0f, used)
+                    }
+
+                    // Pulling down when the list is at its start pulls the sheet down
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: NestedScrollSource,
+                    ): Offset {
+                        if (source != NestedScrollSource.UserInput || available.y <= 0f) {
+                            return Offset.Zero
+                        }
+                        pull += available.y
+                        dragging = true
+                        return Offset(0f, available.y)
+                    }
+
+                    override suspend fun onPreFling(available: Velocity): Velocity {
+                        if (!dragging) return Velocity.Zero
+                        settle(available.y)
+                        return available
+                    }
+                }
+            }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier =
                 Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(if (dragging) heightFraction else animatedFraction)
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = (if (dragging) pull else animatedPull).coerceAtLeast(0f)
+                    }
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .background(colorResource(R.color.somethingos_shade_background))
                     .sysuiResTag(AVAILABLE_TILES_GRID_TEST_TAG),
@@ -1645,21 +1704,21 @@ private fun SomethingAddTilesSheet(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier =
-                    Modifier.fillMaxWidth().pointerInput(maxHeightPx) {
+                    Modifier.fillMaxWidth().pointerInput(maxHeightPx, flingVelocity) {
+                        // The pull itself is the position: the sheet moves under the finger, so
+                        // the finger's position on it says nothing about the speed.
+                        val velocity = VelocityTracker()
                         detectVerticalDragGestures(
-                            onDragStart = { dragging = true },
-                            onDragEnd = {
-                                dragging = false
-                                if (heightFraction < 0.7f) onDismiss()
-                                heightFraction = 1f
+                            onDragStart = {
+                                velocity.resetTracking()
+                                dragging = true
                             },
-                            onDragCancel = { dragging = false },
+                            onDragEnd = { settle(velocity.calculateVelocity().y) },
+                            onDragCancel = { settle(0f) },
                             onVerticalDrag = { change, amount ->
                                 change.consume()
-                                if (maxHeightPx > 0f) {
-                                    heightFraction =
-                                        (heightFraction - amount / maxHeightPx).coerceIn(0.2f, 1f)
-                                }
+                                pull = (pull + amount).coerceAtLeast(0f)
+                                velocity.addPosition(change.uptimeMillis, Offset(0f, pull))
                             },
                         )
                     },
@@ -1682,6 +1741,7 @@ private fun SomethingAddTilesSheet(
                 modifier =
                     Modifier.fillMaxWidth()
                         .weight(1f)
+                        .nestedScroll(listConnection)
                         .padding(horizontal = 16.dp)
                         .verticalScroll(rememberScrollState()),
             ) {
@@ -1691,6 +1751,12 @@ private fun SomethingAddTilesSheet(
         }
     }
 }
+
+/** A pull of the tile picker further than this part of its height closes it. */
+private const val SHEET_DISMISS_FRACTION = 0.2f
+
+/** A flick down of the tile picker faster than this closes it. */
+private val SHEET_DISMISS_VELOCITY = 800.dp
 
 /**
  * NothingOS's tile picker: one flat grid of round icons with the name underneath (and the app's
@@ -1785,6 +1851,9 @@ private fun SomethingPickerItem(
     val iconTint = colorResource(R.color.somethingos_qs_tile_label)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val currentIcon by rememberUpdatedState(icon)
+    // Letting go after a long press without moving would otherwise also add the tile as a tap.
+    // The tap is handled before the end of the drag, so the flag is cleared there.
+    var longPressed by remember { mutableStateOf(false) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
@@ -1794,17 +1863,26 @@ private fun SomethingPickerItem(
                     fun toRoot(local: Offset) =
                         coordinates?.takeIf { it.isAttached }?.localToRoot(local) ?: local
                     detectDragGesturesAfterLongPress(
-                        onDragStart = { dragHandler.onStart(dragRef, currentIcon, toRoot(it)) },
+                        onDragStart = {
+                            longPressed = true
+                            dragHandler.onStart(dragRef, currentIcon, toRoot(it))
+                        },
                         onDrag = { change, _ ->
                             change.consume()
                             dragHandler.onMove(toRoot(change.position))
                         },
-                        onDragEnd = { dragHandler.onEnd(dropped = true) },
-                        onDragCancel = { dragHandler.onEnd(dropped = false) },
+                        onDragEnd = {
+                            longPressed = false
+                            dragHandler.onEnd(dropped = true)
+                        },
+                        onDragCancel = {
+                            longPressed = false
+                            dragHandler.onEnd(dropped = false)
+                        },
                     )
                 }
                 .clip(RoundedCornerShape(16.dp))
-                .clickable(onClickLabel = label, onClick = onClick)
+                .clickable(onClickLabel = label) { if (!longPressed) onClick() }
                 .padding(vertical = 4.dp),
     ) {
         Box {
@@ -1948,6 +2026,9 @@ fun SomethingFreeFormEditGrid(
     fun commit(newOrder: List<SomethingPieceRef>) {
         if (newOrder == baseOrder) return
         val newSpecs = newOrder.filterIsInstance<SomethingPieceRef.Tile>().map { it.spec }
+        // Moving and adding never removes a tile. An order missing some would remove them, and
+        // Android forgets the size of a removed tile, so don't apply it.
+        if (!newSpecs.containsAll(currentSpecs)) return
         if (newSpecs != currentSpecs) onEditAction(EditAction.SetTiles(newSpecs))
         // Each slider's index is the number of tiles before it; a removed slider stays removed.
         fun indexOf(slider: Int): Int {
