@@ -32,6 +32,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,6 +116,57 @@ private const val TEST_TAG_TILE_ICON = "qs_tile_icon"
 private const val TEST_TAG_TOGGLE = "qs_tile_toggle_target"
 private const val TEST_TAG_SMALL = "qs_tile_small"
 private const val TEST_TAG_LARGE = "qs_tile_large"
+
+// SomethingOS: NothingOS's 2x2 card tile. Round icon (a separate toggle for dual-target tiles,
+// as on wide tiles) at the top start, label and status at the bottom start.
+@Composable
+fun SomethingCardTileContent(
+    label: String,
+    secondaryLabel: String?,
+    iconProvider: Context.() -> Icon,
+    colors: TileColors,
+    iconShape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
+    isVisible: () -> Boolean = { true },
+    accessibilityUiState: AccessibilityUiState? = null,
+    toggleClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val animatedBackgroundColor by
+        animateColorAsState(colors.iconBackground, label = "QSCardIconBackgroundColor")
+    Column(modifier = modifier.fillMaxSize().padding(12.dp)) {
+        Box(
+            modifier =
+                Modifier.size(CommonTileDefaults.ToggleTargetSize)
+                    .clip(iconShape)
+                    .drawBehind { drawRect(animatedBackgroundColor) }
+                    .thenIf(toggleClick != null) {
+                        Modifier.combinedClickable(
+                            onClick = toggleClick!!,
+                            onLongClick = onLongClick,
+                            hapticFeedbackEnabled = false, // Haptics handled separately
+                        )
+                    }
+        ) {
+            SmallTileContent(
+                iconProvider = iconProvider,
+                color = colors.icon,
+                size = { CommonTileDefaults.LargeTileIconSize },
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.height(CommonTileDefaults.ToggleTargetSize).padding(start = 4.dp)) {
+            LargeTileLabels(
+                label = label,
+                secondaryLabel = secondaryLabel,
+                colors = colors,
+                accessibilityUiState = accessibilityUiState,
+                isVisible = isVisible,
+            )
+        }
+    }
+}
 
 @Composable
 fun LargeTileContent(

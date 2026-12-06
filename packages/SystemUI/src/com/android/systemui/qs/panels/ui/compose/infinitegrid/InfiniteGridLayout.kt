@@ -16,13 +16,8 @@
 
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.toMutableStateList
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
@@ -59,6 +56,13 @@ import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.res.R
 import com.android.systemui.somethingos.LocalSomethingQsSliders
+import com.android.systemui.somethingos.SomethingQsGrid
+import com.android.systemui.somethingos.SomethingQsLayoutRepository
+import com.android.systemui.somethingos.SomethingQsPiece
+import com.android.systemui.somethingos.SomethingTileSize
+import com.android.systemui.somethingos.somethingDefaultSliderIndex
+import com.android.systemui.somethingos.somethingPieces
+import com.android.systemui.somethingos.somethingPlace
 import com.android.systemui.shade.shared.flag.DualShadeFlag
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -72,6 +76,8 @@ constructor(
     override val viewModelFactory: InfiniteGridViewModel.Factory,
     private val textFeedbackContentViewModelFactory: TextFeedbackContentViewModel.Factory,
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
+    // SomethingOS: card sizes and slider positions
+    private val somethingQsLayoutRepository: SomethingQsLayoutRepository,
 ) : PaginatableGridLayout {
 
     @Composable
@@ -107,82 +113,122 @@ constructor(
 
         val bounceables =
             remember(sizedTiles) { List(sizedTiles.size) { BounceableTileViewModel() } }
-        // SomethingOS: NothingOS's tall media volume and brightness sliders, in a block with the
-        // first four small tiles (when Quick Settings provides them).
         val somethingSliders = LocalSomethingQsSliders.current
         val columnSpacing = dimensionResource(R.dimen.qs_tile_margin_horizontal)
         val rowSpacing = dimensionResource(R.dimen.qs_tile_margin_vertical)
-        val items =
-            remember(sizedTiles, columns, somethingSliders != null) {
-                if (somethingSliders != null) somethingGridItems(sizedTiles.map { it.width }, columns)
-                else sizedTiles.indices.map { SomethingGridItem(listOf(it), it, sizedTiles[it].width) }
-            }
-        val spans by remember(items) { derivedStateOf { items.fastMap { it.span } } }
-        VerticalSpannedGrid(
-            columns = columns,
-            columnSpacing = columnSpacing,
-            rowSpacing = rowSpacing,
-            spans = spans,
-            keys = { items[it].key(sizedTiles) },
-            modifier = modifier,
-        ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
-            val item = items[spanIndex]
-            @Composable
-            fun GridTile(tileIndex: Int, tileColumn: Int, first: Boolean, last: Boolean) {
-                val it = sizedTiles[tileIndex]
-                Element(it.tile.spec.toElementKey(), Modifier) {
-                    Tile(
-                        tile = it.tile,
-                        iconOnly = iconTilesViewModel.isIconTile(it.tile.spec),
-                        squishiness = { squishiness },
-                        tileHapticsViewModelFactory = tileHapticsViewModelFactory,
-                        coroutineScope = scope,
-                        bounceableInfo =
-                            bounceables.bounceableInfo(
-                                it,
-                                index = tileIndex,
-                                column = tileColumn,
-                                columns = columns,
-                                isFirstInRow = first,
-                                isLastInRow = last,
-                            ),
-                        detailsViewModel = detailsViewModel,
-                        isVisible = listening,
-                        requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
-                        enableRevealEffect = enableRevealEffect,
-                    )
-                }
-            }
 
-            if (item.isSliderBlock && somethingSliders != null) {
-                // 2x2 small tiles, then the two sliders, each one column wide and two rows tall.
-                val tileIndices = item.tileIndices
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(columnSpacing),
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .height(CommonTileDefaults.TileHeight * 2 + rowSpacing),
-                ) {
-                    for (blockColumn in 0 until 2) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(rowSpacing),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            for (blockRow in 0 until 2) {
-                                val tileIndex = tileIndices.getOrNull(blockRow * 2 + blockColumn)
-                                Box(Modifier.fillMaxWidth().height(CommonTileDefaults.TileHeight)) {
-                                    if (tileIndex != null) {
-                                        GridTile(tileIndex, blockColumn, blockColumn == 0, false)
+        @Composable
+        fun GridTile(
+            tileIndex: Int,
+            tileColumn: Int,
+            first: Boolean,
+            last: Boolean,
+            cardHeight: Dp? = null,
+        ) {
+            val it = sizedTiles[tileIndex]
+            Element(it.tile.spec.toElementKey(), Modifier) {
+                Tile(
+                    tile = it.tile,
+                    iconOnly = iconTilesViewModel.isIconTile(it.tile.spec),
+                    squishiness = { squishiness },
+                    tileHapticsViewModelFactory = tileHapticsViewModelFactory,
+                    coroutineScope = scope,
+                    bounceableInfo =
+                        bounceables.bounceableInfo(
+                            it,
+                            index = tileIndex,
+                            column = tileColumn,
+                            columns = columns,
+                            isFirstInRow = first,
+                            isLastInRow = last,
+                        ),
+                    detailsViewModel = detailsViewModel,
+                    isVisible = listening,
+                    requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
+                    enableRevealEffect = enableRevealEffect,
+                    cardHeight = cardHeight,
+                )
+            }
+        }
+
+        if (somethingSliders != null && columns >= 4) {
+            // SomethingOS: NothingOS's free-form grid (see SomethingQsLayout): 1x1, 2x1 and 2x2
+            // tiles and the two 1x2 sliders, each in the first free space it fits, in order.
+            val layout by somethingQsLayoutRepository.layout.collectAsStateWithLifecycle()
+            val tileSizes =
+                sizedTiles.map {
+                    when {
+                        it.width == 1 -> SomethingTileSize.Small
+                        it.tile.spec.spec in layout.cards -> SomethingTileSize.Card
+                        else -> SomethingTileSize.Wide
+                    }
+                }
+            val defaultSliderIndex = somethingDefaultSliderIndex(tileSizes, columns)
+            val pieces =
+                somethingPieces(
+                    tileCount = sizedTiles.size,
+                    volumeIndex = layout.volumeIndex.takeIf { it >= 0 } ?: defaultSliderIndex,
+                    brightnessIndex =
+                        layout.brightnessIndex.takeIf { it >= 0 } ?: defaultSliderIndex,
+                )
+            val sizes =
+                pieces.map {
+                    when (it) {
+                        is SomethingQsPiece.Tile -> tileSizes[it.index]
+                        is SomethingQsPiece.Slider -> SomethingTileSize.Tall
+                    }
+                }
+            val placements = somethingPlace(sizes, columns)
+            val tileHeight = CommonTileDefaults.TileHeight
+            SomethingQsGrid(
+                placements = placements,
+                columns = columns,
+                columnSpacing = columnSpacing,
+                rowSpacing = rowSpacing,
+                rowHeight = tileHeight,
+                modifier = modifier,
+            ) {
+                pieces.forEachIndexed { i, piece ->
+                    val placement = placements[i]
+                    key(piece.gridKey(sizedTiles)) {
+                        Box(propagateMinConstraints = true) {
+                            when (piece) {
+                                is SomethingQsPiece.Tile ->
+                                    GridTile(
+                                        tileIndex = piece.index,
+                                        tileColumn = placement.column,
+                                        first = placement.column == 0,
+                                        last = placement.column + placement.width == columns,
+                                        cardHeight =
+                                            if (sizes[i] == SomethingTileSize.Card) {
+                                                tileHeight * 2 + rowSpacing
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                is SomethingQsPiece.Slider ->
+                                    if (piece.slider == SomethingQsPiece.MEDIA_VOLUME) {
+                                        somethingSliders.mediaVolume(Modifier.fillMaxSize())
+                                    } else {
+                                        somethingSliders.brightness(Modifier.fillMaxSize())
                                     }
-                                }
                             }
                         }
                     }
-                    somethingSliders.mediaVolume(Modifier.weight(1f).fillMaxHeight())
-                    somethingSliders.brightness(Modifier.weight(1f).fillMaxHeight())
                 }
-            } else {
-                GridTile(item.tileIndices[0], column, isFirstInColumn, isLastInColumn)
+            }
+        } else {
+            val spans by
+                remember(sizedTiles) { derivedStateOf { sizedTiles.fastMap { it.width } } }
+            VerticalSpannedGrid(
+                columns = columns,
+                columnSpacing = columnSpacing,
+                rowSpacing = rowSpacing,
+                spans = spans,
+                keys = { sizedTiles[it].tile.spec },
+                modifier = modifier,
+            ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
+                GridTile(spanIndex, column, isFirstInColumn, isLastInColumn)
             }
         }
 
@@ -291,46 +337,9 @@ constructor(
     }
 }
 
-// SomethingOS: grid items for the slider block. An item is a single tile, or the block (span of
-// four columns) made of up to four small tiles plus the sliders.
-private data class SomethingGridItem(
-    val tileIndices: List<Int>,
-    val firstTileIndex: Int,
-    val span: Int,
-    val isSliderBlock: Boolean = false,
-) {
-    fun key(sizedTiles: List<SizedTileImpl<TileViewModel>>): Any =
-        if (isSliderBlock) "somethingos_slider_block" else sizedTiles[firstTileIndex].tile.spec
-}
-
-/**
- * Groups the tiles for the grid: the first four small tiles that start a row become a block
- * with the sliders. If there's no such run, the block goes at the end with whatever small tiles
- * are left over at the end of the list (possibly none).
- */
-private fun somethingGridItems(widths: List<Int>, columns: Int): List<SomethingGridItem> {
-    val blockSpan = minOf(4, columns)
-    val items = mutableListOf<SomethingGridItem>()
-    var column = 0
-    var index = 0
-    var blockPlaced = false
-    while (index < widths.size) {
-        val width = widths[index]
-        if (!blockPlaced && column == 0 && index + 3 < widths.size &&
-                (0..3).all { widths[index + it] == 1 }) {
-            items += SomethingGridItem((index..index + 3).toList(), index, blockSpan, true)
-            blockPlaced = true
-            column = blockSpan % columns
-            index += 4
-            continue
-        }
-        if (column + width > columns) column = 0
-        items += SomethingGridItem(listOf(index), index, width)
-        column = (column + width) % columns
-        index++
+// SomethingOS: a stable key for each piece of the grid
+private fun SomethingQsPiece.gridKey(sizedTiles: List<SizedTileImpl<TileViewModel>>): Any =
+    when (this) {
+        is SomethingQsPiece.Tile -> sizedTiles[index].tile.spec
+        is SomethingQsPiece.Slider -> "somethingos_slider_$slider"
     }
-    if (!blockPlaced) {
-        items += SomethingGridItem(emptyList(), -1, blockSpan, true)
-    }
-    return items
-}

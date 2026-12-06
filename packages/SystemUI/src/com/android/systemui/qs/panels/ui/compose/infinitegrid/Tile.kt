@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.trace
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.Expandable
@@ -149,6 +150,8 @@ fun ContentScope.Tile(
     requestToggleTextFeedback: (TileSpec) -> Unit = {},
     detailsViewModel: DetailsViewModel?,
     enableRevealEffect: Boolean = false,
+    // SomethingOS: the height of a 2x2 card (NothingOS), or null for a normal tile
+    cardHeight: Dp? = null,
 ) {
     trace(tile.traceName) {
         val currentBounceableInfo by rememberUpdatedState(bounceableInfo)
@@ -177,7 +180,11 @@ fun ContentScope.Tile(
             }
 
         // TODO(b/361789146): Draw the shapes instead of clipping
-        val tileShape by TileDefaults.animateTileShapeAsState(uiState)
+        val androidTileShape by TileDefaults.animateTileShapeAsState(uiState)
+        // SomethingOS: cards are rounded rectangles
+        val tileShape =
+            if (cardHeight != null) RoundedCornerShape(SOMETHINGOS_CARD_CORNER_RADIUS)
+            else androidTileShape
         val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
         val isDualTarget = uiState.handlesToggleClick
         val interactionSource = remember { MutableInteractionSource() }
@@ -308,9 +315,31 @@ fun ContentScope.Tile(
                     iconOnly = iconOnly,
                     isDualTarget = isDualTarget,
                     modifier = contentRevealModifier,
+                    height = cardHeight ?: TileHeight,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
-                    if (iconOnly) {
+                    if (cardHeight != null) {
+                        // SomethingOS: 2x2 card
+                        val iconShape by TileDefaults.animateIconShapeAsState(uiState)
+                        SomethingCardTileContent(
+                            label = uiState.label,
+                            secondaryLabel = uiState.secondaryLabel,
+                            iconProvider = iconProvider,
+                            colors = colors,
+                            iconShape = iconShape,
+                            isVisible = isVisible,
+                            accessibilityUiState = uiState.accessibilityUiState,
+                            toggleClick =
+                                {
+                                        hapticsViewModel.setTileInteractionState(
+                                            TileHapticsViewModel.TileInteractionState.CLICKED
+                                        )
+                                        tile.toggleClick()
+                                    }
+                                    .takeIf { isDualTarget },
+                            onLongClick = longClick,
+                        )
+                    } else if (iconOnly) {
                         SmallTileContent(
                             iconProvider = iconProvider,
                             color = colors.icon,
@@ -387,12 +416,14 @@ fun TileContainer(
     isDualTarget: Boolean,
     interactionSource: MutableInteractionSource?,
     modifier: Modifier = Modifier,
+    // SomethingOS: taller for 2x2 cards
+    height: Dp = TileHeight,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
         modifier =
             modifier
-                .height(TileHeight)
+                .height(height)
                 .fillMaxWidth()
                 .tileCombinedClickable(
                     onClick = onClick ?: {},
@@ -673,3 +704,6 @@ private fun resources(): Resources {
     LocalConfiguration.current
     return LocalResources.current
 }
+
+/** SomethingOS: corner radius of 2x2 card tiles. */
+private val SOMETHINGOS_CARD_CORNER_RADIUS = 28.dp
