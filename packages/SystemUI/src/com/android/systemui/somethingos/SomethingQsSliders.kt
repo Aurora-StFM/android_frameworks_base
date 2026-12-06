@@ -100,6 +100,7 @@ fun MediaVolumeSlider(modifier: Modifier) {
     val min = remember(audioManager) { audioManager.getStreamMinVolume(stream) }
     val max = remember(audioManager) { audioManager.getStreamMaxVolume(stream) }
     var volume by remember { mutableIntStateOf(audioManager.getStreamVolume(stream)) }
+    var muted by remember { mutableStateOf(audioManager.isStreamMute(stream)) }
 
     // Follow changes from the volume keys and other apps.
     DisposableEffect(audioManager) {
@@ -107,6 +108,7 @@ fun MediaVolumeSlider(modifier: Modifier) {
             object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) {
                     volume = audioManager.getStreamVolume(stream)
+                    muted = audioManager.isStreamMute(stream)
                 }
             }
         val filter =
@@ -120,18 +122,25 @@ fun MediaVolumeSlider(modifier: Modifier) {
 
     val range = (max - min).coerceAtLeast(1)
     TallSlider(
-        fraction = (volume - min).toFloat() / range,
+        fraction = if (muted) 0f else (volume - min).toFloat() / range,
         steps = range,
         icon =
-            if (volume <= min) R.drawable.somethingos_ic_qs_volume_off
+            if (muted || volume <= min) R.drawable.somethingos_ic_qs_volume_off
             else R.drawable.somethingos_ic_qs_volume,
         contentDescription = stringResource(R.string.somethingos_qs_media_volume),
         onChange = { fraction, _ ->
             val target = min + (fraction * range).roundToInt()
-            if (target != volume) {
+            if (target != volume || muted) {
                 volume = target
+                muted = false
                 audioManager.setStreamVolume(stream, target, 0)
             }
+        },
+        // NothingOS: tapping the note mutes media, tapping again restores the level.
+        onIconTap = {
+            audioManager.adjustStreamVolume(stream, AudioManager.ADJUST_TOGGLE_MUTE, 0)
+            muted = audioManager.isStreamMute(stream)
+            volume = audioManager.getStreamVolume(stream)
         },
         modifier = modifier,
     )
