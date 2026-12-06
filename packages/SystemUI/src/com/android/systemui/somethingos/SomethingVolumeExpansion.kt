@@ -5,6 +5,10 @@
 
 package com.android.systemui.somethingos
 
+import android.content.Intent
+import android.provider.Settings
+import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.volume.Events
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
 import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogVisibilityInteractor
 import javax.inject.Inject
@@ -20,7 +24,10 @@ import kotlinx.coroutines.flow.asStateFlow
 @VolumeDialogScope
 class SomethingVolumeExpansion
 @Inject
-constructor(private val visibilityInteractor: VolumeDialogVisibilityInteractor) {
+constructor(
+    private val visibilityInteractor: VolumeDialogVisibilityInteractor,
+    private val activityStarter: ActivityStarter,
+) {
 
     private val mutableExpanded = MutableStateFlow(false)
     val expanded: StateFlow<Boolean> = mutableExpanded.asStateFlow()
@@ -33,5 +40,14 @@ constructor(private val visibilityInteractor: VolumeDialogVisibilityInteractor) 
 
     fun collapse() {
         mutableExpanded.value = false
+    }
+
+    /** "See more": straight to Sound and vibration in Settings, as in NothingOS. */
+    fun openSoundSettings() {
+        visibilityInteractor.dismissDialog(Events.DISMISS_REASON_SETTINGS_CLICKED)
+        activityStarter.startActivity(
+            Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            /* dismissShade= */ true,
+        )
     }
 }

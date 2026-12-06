@@ -16,13 +16,19 @@ import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -70,6 +76,8 @@ import kotlinx.coroutines.flow.onEach
 private val RINGER_BUTTON_WIDTH = 56.dp
 private val RINGER_SELECTED_SIZE = 40.dp
 private val RINGER_ICON_SIZE = 24.dp
+/** How long the selection circle takes to slide to another mode. */
+private const val RINGER_SLIDE_MS = 200
 
 /** Expanding, as in NothingOS: quick at first, settling gently (an ease-out). */
 private const val EXPAND_DURATION_MS = 250L
@@ -286,30 +294,51 @@ private fun SomethingRinger(
                 RingerIcon(currentButton, onPanel)
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                buttons.forEach { button ->
-                    val selected = button.ringerMode.value == current.value
-                    Box(
-                        modifier =
-                            Modifier.width(RINGER_BUTTON_WIDTH).fillMaxHeight().clickable {
-                                onModeSelected(button.ringerMode)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
+            // All modes, with one circle that slides to the selected mode (ease in and out).
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val selectedIndex =
+                    buttons.indexOfFirst { it.ringerMode.value == current.value }.coerceAtLeast(0)
+                val spacing =
+                    if (buttons.size > 1) (maxWidth - RINGER_BUTTON_WIDTH) / (buttons.size - 1)
+                    else 0.dp
+                val circleOffset by
+                    animateDpAsState(
+                        targetValue =
+                            spacing * selectedIndex +
+                                (RINGER_BUTTON_WIDTH - RINGER_SELECTED_SIZE) / 2,
+                        animationSpec = tween(RINGER_SLIDE_MS, easing = FastOutSlowInEasing),
+                        label = "ringerSelection",
+                    )
+                Box(
+                    modifier =
+                        Modifier.align(Alignment.CenterStart)
+                            .offset(x = circleOffset)
+                            .size(RINGER_SELECTED_SIZE)
+                            .clip(CircleShape)
+                            .background(selectedBackground)
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    buttons.forEach { button ->
+                        val selected = button.ringerMode.value == current.value
+                        val tint by
+                            animateColorAsState(
+                                targetValue = if (selected) panel else onPanel,
+                                animationSpec =
+                                    tween(RINGER_SLIDE_MS, easing = FastOutSlowInEasing),
+                                label = "ringerIconTint",
+                            )
                         Box(
                             modifier =
-                                Modifier.size(RINGER_SELECTED_SIZE)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) selectedBackground else Color.Transparent
-                                    ),
+                                Modifier.width(RINGER_BUTTON_WIDTH).fillMaxHeight().clickable {
+                                    onModeSelected(button.ringerMode)
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
-                            RingerIcon(button, if (selected) panel else onPanel)
+                            RingerIcon(button, tint)
                         }
                     }
                 }

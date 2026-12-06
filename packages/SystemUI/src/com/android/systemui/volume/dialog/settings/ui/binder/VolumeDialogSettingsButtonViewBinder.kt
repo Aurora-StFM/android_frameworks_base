@@ -43,7 +43,7 @@ constructor(
     override fun CoroutineScope.bind(view: View) {
         val button = view.requireViewById<ImageButton>(R.id.volume_dialog_settings)
         // SomethingOS: the button is a chevron that expands the dialog (NothingOS style); when
-        // expanded, "See more" (only in the vertical layout) opens Android's volume panel.
+        // expanded, "See more" (only in the vertical layout) opens Sound and vibration.
         val seeMore: View? = view.findViewById(R.id.somethingos_volume_see_more)
         launchTraced("VDSBVB#addTouchableBounds") {
             dialogViewModel.addTouchableBounds(*listOfNotNull(button, seeMore).toTypedArray())
@@ -60,6 +60,6 @@ constructor(
         button.setOnClickListener {
             if (seeMore != null) expansion.expand() else viewModel.onButtonClicked()
         }
-        seeMore?.setOnClickListener { viewModel.onButtonClicked() }
+        seeMore?.setOnClickListener { expansion.openSoundSettings() }
     }
 }
