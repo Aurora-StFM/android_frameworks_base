@@ -16,6 +16,13 @@
 
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +58,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.LocalSomethingQsSliders
 import com.android.systemui.shade.shared.flag.DualShadeFlag
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -99,38 +107,82 @@ constructor(
 
         val bounceables =
             remember(sizedTiles) { List(sizedTiles.size) { BounceableTileViewModel() } }
-        val spans by remember(sizedTiles) { derivedStateOf { sizedTiles.fastMap { it.width } } }
+        // SomethingOS: NothingOS's tall media volume and brightness sliders, in a block with the
+        // first four small tiles (when Quick Settings provides them).
+        val somethingSliders = LocalSomethingQsSliders.current
+        val columnSpacing = dimensionResource(R.dimen.qs_tile_margin_horizontal)
+        val rowSpacing = dimensionResource(R.dimen.qs_tile_margin_vertical)
+        val items =
+            remember(sizedTiles, columns, somethingSliders != null) {
+                if (somethingSliders != null) somethingGridItems(sizedTiles.map { it.width }, columns)
+                else sizedTiles.indices.map { SomethingGridItem(listOf(it), it, sizedTiles[it].width) }
+            }
+        val spans by remember(items) { derivedStateOf { items.fastMap { it.span } } }
         VerticalSpannedGrid(
             columns = columns,
-            columnSpacing = dimensionResource(R.dimen.qs_tile_margin_horizontal),
-            rowSpacing = dimensionResource(R.dimen.qs_tile_margin_vertical),
+            columnSpacing = columnSpacing,
+            rowSpacing = rowSpacing,
             spans = spans,
-            keys = { sizedTiles[it].tile.spec },
+            keys = { items[it].key(sizedTiles) },
             modifier = modifier,
         ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
-            val it = sizedTiles[spanIndex]
+            val item = items[spanIndex]
+            @Composable
+            fun GridTile(tileIndex: Int, tileColumn: Int, first: Boolean, last: Boolean) {
+                val it = sizedTiles[tileIndex]
+                Element(it.tile.spec.toElementKey(), Modifier) {
+                    Tile(
+                        tile = it.tile,
+                        iconOnly = iconTilesViewModel.isIconTile(it.tile.spec),
+                        squishiness = { squishiness },
+                        tileHapticsViewModelFactory = tileHapticsViewModelFactory,
+                        coroutineScope = scope,
+                        bounceableInfo =
+                            bounceables.bounceableInfo(
+                                it,
+                                index = tileIndex,
+                                column = tileColumn,
+                                columns = columns,
+                                isFirstInRow = first,
+                                isLastInRow = last,
+                            ),
+                        detailsViewModel = detailsViewModel,
+                        isVisible = listening,
+                        requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
+                        enableRevealEffect = enableRevealEffect,
+                    )
+                }
+            }
 
-            Element(it.tile.spec.toElementKey(), Modifier) {
-                Tile(
-                    tile = it.tile,
-                    iconOnly = iconTilesViewModel.isIconTile(it.tile.spec),
-                    squishiness = { squishiness },
-                    tileHapticsViewModelFactory = tileHapticsViewModelFactory,
-                    coroutineScope = scope,
-                    bounceableInfo =
-                        bounceables.bounceableInfo(
-                            it,
-                            index = spanIndex,
-                            column = column,
-                            columns = columns,
-                            isFirstInRow = isFirstInColumn,
-                            isLastInRow = isLastInColumn,
-                        ),
-                    detailsViewModel = detailsViewModel,
-                    isVisible = listening,
-                    requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
-                    enableRevealEffect = enableRevealEffect,
-                )
+            if (item.isSliderBlock && somethingSliders != null) {
+                // 2x2 small tiles, then the two sliders, each one column wide and two rows tall.
+                val tileIndices = item.tileIndices
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(columnSpacing),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .height(CommonTileDefaults.TileHeight * 2 + rowSpacing),
+                ) {
+                    for (blockColumn in 0 until 2) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            for (blockRow in 0 until 2) {
+                                val tileIndex = tileIndices.getOrNull(blockRow * 2 + blockColumn)
+                                Box(Modifier.fillMaxWidth().height(CommonTileDefaults.TileHeight)) {
+                                    if (tileIndex != null) {
+                                        GridTile(tileIndex, blockColumn, blockColumn == 0, false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    somethingSliders.mediaVolume(Modifier.weight(1f).fillMaxHeight())
+                    somethingSliders.brightness(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                GridTile(item.tileIndices[0], column, isFirstInColumn, isLastInColumn)
             }
         }
 
@@ -235,4 +287,48 @@ constructor(
             }
         }
     }
+}
+
+// SomethingOS: grid items for the slider block. An item is a single tile, or the block (span of
+// four columns) made of up to four small tiles plus the sliders.
+private data class SomethingGridItem(
+    val tileIndices: List<Int>,
+    val firstTileIndex: Int,
+    val span: Int,
+    val isSliderBlock: Boolean = false,
+) {
+    fun key(sizedTiles: List<SizedTileImpl<TileViewModel>>): Any =
+        if (isSliderBlock) "somethingos_slider_block" else sizedTiles[firstTileIndex].tile.spec
+}
+
+/**
+ * Groups the tiles for the grid: the first four small tiles that start a row become a block
+ * with the sliders. If there's no such run, the block goes at the end with whatever small tiles
+ * are left over at the end of the list (possibly none).
+ */
+private fun somethingGridItems(widths: List<Int>, columns: Int): List<SomethingGridItem> {
+    val blockSpan = minOf(4, columns)
+    val items = mutableListOf<SomethingGridItem>()
+    var column = 0
+    var index = 0
+    var blockPlaced = false
+    while (index < widths.size) {
+        val width = widths[index]
+        if (!blockPlaced && column == 0 && index + 3 < widths.size &&
+                (0..3).all { widths[index + it] == 1 }) {
+            items += SomethingGridItem((index..index + 3).toList(), index, blockSpan, true)
+            blockPlaced = true
+            column = blockSpan % columns
+            index += 4
+            continue
+        }
+        if (column + width > columns) column = 0
+        items += SomethingGridItem(listOf(index), index, width)
+        column = (column + width) % columns
+        index++
+    }
+    if (!blockPlaced) {
+        items += SomethingGridItem(emptyList(), -1, blockSpan, true)
+    }
+    return items
 }

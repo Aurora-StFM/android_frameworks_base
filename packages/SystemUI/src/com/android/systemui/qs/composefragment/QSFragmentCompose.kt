@@ -154,6 +154,8 @@ import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
 import com.android.systemui.qs.ui.composable.QuickSettingsTheme
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.LocalSomethingQsSliders
+import com.android.systemui.somethingos.somethingQsSliderContent
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.ConfigurationController.ConfigurationListener
@@ -901,17 +903,31 @@ constructor(
                                         end = qsHorizontalMargin(),
                                     )
                         ) {
-                            QuickSettingsLayout(
-                                brightness =
-                                    if (viewModel.isBrightnessSliderVisible) {
-                                        BrightnessSlider
-                                    } else {
-                                        {}
-                                    },
-                                tiles = TileGrid,
-                                media = Media,
-                                mediaInRow = viewModel.qsMediaInRow,
-                            )
+                            // SomethingOS: tall media volume and brightness sliders beside the
+                            // first small tiles (NothingOS) instead of the brightness bar.
+                            val somethingSliders =
+                                somethingQsSliderContent(
+                                    brightnessViewModel =
+                                        containerViewModel.brightnessSliderViewModel,
+                                    extraModifier =
+                                        Modifier.systemGestureExclusionInShade(
+                                            enabled = {
+                                                layoutState.transitionState is
+                                                    TransitionState.Idle &&
+                                                    viewModel.isNotTransitioning
+                                            }
+                                        ),
+                                )
+                            CompositionLocalProvider(
+                                LocalSomethingQsSliders provides somethingSliders
+                            ) {
+                                QuickSettingsLayout(
+                                    brightness = {},
+                                    tiles = TileGrid,
+                                    media = Media,
+                                    mediaInRow = viewModel.qsMediaInRow,
+                                )
+                            }
                         }
                     }
                 }

@@ -8,4 +8,6 @@
     <string name="somethingos_volume_see_more">See more</string>
     <!-- Volume dialog: content description of the chevron that shows all volumes -->
     <string name="somethingos_volume_expand">Show all volumes</string>
+    <!-- Quick Settings: content description of the tall media volume slider -->
+    <string name="somethingos_qs_media_volume">Media volume</string>
 </resources>
