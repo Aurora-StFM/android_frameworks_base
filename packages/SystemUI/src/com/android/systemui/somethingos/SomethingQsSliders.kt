@@ -14,11 +14,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -47,7 +49,9 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.brightness.domain.model.GammaBrightness
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
@@ -153,9 +157,11 @@ fun BrightnessSlider(viewModel: BrightnessSliderViewModel, modifier: Modifier) {
     TallSlider(
         fraction = fraction,
         steps = 0,
-        icon =
-            if (viewModel.autoMode) R.drawable.somethingos_ic_qs_brightness_auto
-            else R.drawable.somethingos_ic_qs_brightness,
+        icon = R.drawable.somethingos_ic_qs_brightness,
+        // NothingOS: an "A" beside the sun while auto brightness is on; tapping the sun
+        // switches it.
+        iconBadge = if (viewModel.autoMode) "A" else null,
+        onIconTap = { viewModel.onIconClick() },
         contentDescription = stringResource(R.string.accessibility_brightness),
         onChange = { newFraction, finished ->
             val r = restriction
@@ -165,7 +171,8 @@ fun BrightnessSlider(viewModel: BrightnessSliderViewModel, modifier: Modifier) {
             }
             val brightness = GammaBrightness(min + (newFraction * range).roundToInt())
             dragFraction = if (finished) null else newFraction
-            viewModel.setIsDragging(!finished)
+            // No brightness mirror: Android's hides the whole shade (our slider included) and
+            // blocks touches in Quick Settings, which cuts the drag short.
             scope.launch {
                 viewModel.onDrag(
                     if (finished) Drag.Stopped(brightness) else Drag.Dragging(brightness)
@@ -192,12 +199,16 @@ private fun TallSlider(
     contentDescription: String,
     onChange: (Float, Boolean) -> Unit,
     modifier: Modifier,
+    iconBadge: String? = null,
+    onIconTap: (() -> Unit)? = null,
 ) {
     val track = colorResource(R.color.somethingos_qs_tile)
     val fill = colorResource(R.color.somethingos_qs_tile_active)
     val iconOnFill = colorResource(R.color.somethingos_qs_tile_active_icon)
     val iconOnTrack = colorResource(R.color.somethingos_qs_tile_icon)
     val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnIconTap by rememberUpdatedState(onIconTap)
+    val iconTapZone = with(LocalDensity.current) { (ICON_BOTTOM * 2).toPx() }
     var height by remember { mutableFloatStateOf(1f) }
 
     fun fractionAt(y: Float): Float {
@@ -220,7 +231,14 @@ private fun TallSlider(
                     }
                 }
                 .pointerInput(Unit) {
-                    detectTapGestures { offset -> currentOnChange(fractionAt(offset.y), true) }
+                    detectTapGestures { offset ->
+                        val iconTap = currentOnIconTap
+                        if (iconTap != null && offset.y >= height - iconTapZone) {
+                            iconTap()
+                        } else {
+                            currentOnChange(fractionAt(offset.y), true)
+                        }
+                    }
                 }
                 .pointerInput(Unit) {
                     var last = 0f
@@ -251,15 +269,28 @@ private fun TallSlider(
         // The icon turns dark once the fill reaches its middle.
         val iconCentre = with(LocalDensity.current) { ICON_BOTTOM.toPx() }
         val iconCovered = height > 1f && shown * height >= iconCentre
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = if (iconCovered) iconOnFill else iconOnTrack,
+        val iconTint = if (iconCovered) iconOnFill else iconOnTrack
+        Row(
+            verticalAlignment = Alignment.Bottom,
             modifier =
                 Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = ICON_BOTTOM - ICON_SIZE / 2)
-                    .size(ICON_SIZE),
-        )
+                    .padding(bottom = ICON_BOTTOM - ICON_SIZE / 2),
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(ICON_SIZE),
+            )
+            if (iconBadge != null) {
+                Text(
+                    text = iconBadge,
+                    color = iconTint,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 
