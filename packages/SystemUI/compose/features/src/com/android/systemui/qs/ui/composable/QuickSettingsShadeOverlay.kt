@@ -308,16 +308,25 @@ private fun ContentScope.QuickSettingsContainer(
     ) { state ->
         when (state) {
             ShadeBodyState.Editing -> {
-                EditMode(
-                    viewModel = containerViewModel.editModeViewModel,
-                    modifier =
-                        modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = QuickSettingsShade.Dimensions.HorizontalPadding,
-                                vertical = QuickSettingsShade.Dimensions.VerticalPadding,
-                            ),
-                )
+                // SomethingOS: the tall sliders keep their place in edit mode
+                CompositionLocalProvider(
+                    LocalSomethingQsSliders provides
+                        somethingQsSliderContent(
+                            brightnessViewModel = containerViewModel.brightnessSliderViewModel,
+                            extraModifier = Modifier,
+                        )
+                ) {
+                    EditMode(
+                        viewModel = containerViewModel.editModeViewModel,
+                        modifier =
+                            modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = QuickSettingsShade.Dimensions.HorizontalPadding,
+                                    vertical = QuickSettingsShade.Dimensions.VerticalPadding,
+                                ),
+                    )
+                }
             }
 
             ShadeBodyState.TileDetails -> {

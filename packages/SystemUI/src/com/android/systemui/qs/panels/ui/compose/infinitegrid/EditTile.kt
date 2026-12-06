@@ -72,6 +72,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -205,6 +206,7 @@ import com.android.systemui.qs.panels.ui.compose.selection.selectableTile
 import com.android.systemui.qs.panels.ui.model.GridCell
 import com.android.systemui.qs.panels.ui.model.SpacerGridCell
 import com.android.systemui.qs.panels.ui.model.TileGridCell
+import com.android.systemui.qs.panels.ui.model.SomethingSliderCell
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModelConstants.APP_ICON_INLINE_CONTENT_ID
 import com.android.systemui.qs.panels.ui.viewmodel.EditTopBarActionViewModel
@@ -214,6 +216,7 @@ import com.android.systemui.qs.shared.model.TileCategory
 import com.android.systemui.qs.shared.model.groupAndSort
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.LocalSomethingQsSliders
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -903,6 +906,8 @@ fun LazyGridScope.EditTiles(
                         detectTapGestures(onTap = { selectionState.onTap(index) })
                     }
                 )
+            // SomethingOS: the top cell draws the whole two-row slider, overflowing downwards
+            is SomethingSliderCell -> SomethingSliderGridCell(cell)
         }
     }
 }
@@ -1602,5 +1607,28 @@ private fun SomethingAddTilesSheet(content: @Composable () -> Unit) {
         )
         content()
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.systemBars))
+    }
+}
+
+/** A tall slider in the edit grid; see [SomethingSliderCell]. */
+@Composable
+private fun SomethingSliderGridCell(cell: SomethingSliderCell) {
+    val sliders = LocalSomethingQsSliders.current
+    if (!cell.isTop || sliders == null) {
+        SpacerGridCell()
+        return
+    }
+    Box(
+        Modifier.height(TileHeight)
+            .fillMaxWidth()
+            .wrapContentHeight(align = Alignment.Top, unbounded = true)
+    ) {
+        val sliderModifier =
+            Modifier.fillMaxWidth().requiredHeight(TileHeight * 2 + TileArrangementPadding)
+        if (cell.slider == 0) {
+            sliders.mediaVolume(sliderModifier)
+        } else {
+            sliders.brightness(sliderModifier)
+        }
     }
 }

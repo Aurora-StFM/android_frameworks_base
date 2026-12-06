@@ -240,13 +240,16 @@ constructor(
         val largeTiles by viewModel.iconTilesViewModel.largeTilesState
 
         val currentTiles by rememberUpdatedState(tiles.filter { it.isCurrent })
+        // SomethingOS: keep the tall sliders' place in edit mode when Quick Settings has them
+        val withSliders = LocalSomethingQsSliders.current != null
         val listState =
-            remember(columns, largeTilesSpan) {
+            remember(columns, largeTilesSpan, withSliders) {
                 EditTileListState(
                     currentTiles,
                     largeTiles,
                     columns = columns,
                     largeTilesSpan = largeTilesSpan,
+                    withSliders = withSliders,
                 )
             }
         LaunchedEffect(currentTiles, largeTiles) { listState.updateTiles(currentTiles, largeTiles) }
