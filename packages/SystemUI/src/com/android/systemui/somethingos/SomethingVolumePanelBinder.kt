@@ -5,7 +5,12 @@
 
 package com.android.systemui.somethingos
 
+import android.animation.ValueAnimator
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.transition.ChangeBounds
+import android.transition.TransitionManager
+import android.view.animation.PathInterpolator
 import android.media.AudioManager
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
@@ -65,6 +70,10 @@ import kotlinx.coroutines.flow.onEach
 private val RINGER_BUTTON_WIDTH = 56.dp
 private val RINGER_SELECTED_SIZE = 40.dp
 private val RINGER_ICON_SIZE = 24.dp
+
+/** Expanding, as in NothingOS: quick at first, settling gently (an ease-out). */
+private const val EXPAND_DURATION_MS = 250L
+private val EXPAND_INTERPOLATOR = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
 
 /**
  * The volume dialog's ringer button and expanded view, in the NothingOS style.
@@ -153,6 +162,8 @@ constructor(
         val cardRadius =
             columns.resources.getDimension(R.dimen.somethingos_volume_card_corner_radius)
         background.background = background.background.mutate()
+        val root = background.parent as ViewGroup
+        var wasExpanded = false
 
         combine(
                 expansion.expanded,
@@ -161,6 +172,17 @@ constructor(
                 expanded to mainStream
             }
             .onEach { (expanded, mainStream) ->
+                val animate = expanded && !wasExpanded && root.isAttachedToWindow
+                wasExpanded = expanded
+                if (animate) {
+                    // Animates the background, ringer and bottom button to their new bounds.
+                    TransitionManager.beginDelayedTransition(
+                        root,
+                        ChangeBounds()
+                            .setDuration(EXPAND_DURATION_MS)
+                            .setInterpolator(EXPAND_INTERPOLATOR),
+                    )
+                }
                 columns.removeAllViews()
                 if (expanded) {
                     val inflater = LayoutInflater.from(columns.context)
@@ -181,8 +203,35 @@ constructor(
                 background.updateLayoutParams<ConstraintLayout.LayoutParams> {
                     startToStart = if (expanded) columns.id else mainSlider.id
                 }
-                (background.background as? GradientDrawable)?.cornerRadius =
-                    if (expanded) cardRadius else fullRadius
+                val drawable = background.background as? GradientDrawable
+                if (animate) {
+                    // Uncover the extra sliders as the card's edge passes over them, and round
+                    // the corners from pill to card, in step with the bounds.
+                    columns.clipBounds = Rect()
+                    ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = EXPAND_DURATION_MS
+                        interpolator = EXPAND_INTERPOLATOR
+                        addUpdateListener {
+                            val fraction = it.animatedValue as Float
+                            val width = columns.width
+                            val shown = (width * fraction).toInt()
+                            columns.clipBounds =
+                                if (columns.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                                    // Panel on the left: the card grows to the right.
+                                    Rect(0, 0, shown, columns.height)
+                                } else {
+                                    Rect(width - shown, 0, width, columns.height)
+                                }
+                            drawable?.cornerRadius =
+                                fullRadius + (cardRadius - fullRadius) * fraction
+                        }
+                        doOnEndCompat { columns.clipBounds = null }
+                        start()
+                    }
+                } else {
+                    columns.clipBounds = null
+                    drawable?.cornerRadius = if (expanded) cardRadius else fullRadius
+                }
             }
             .launchInTraced("SVPB#columns", this)
     }
@@ -197,6 +246,14 @@ constructor(
                 AudioManager.STREAM_MUSIC,
             )
     }
+}
+
+private fun ValueAnimator.doOnEndCompat(action: () -> Unit) {
+    addListener(
+        object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) = action()
+        }
+    )
 }
 
 @Composable
