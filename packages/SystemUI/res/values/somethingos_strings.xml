@@ -24,4 +24,12 @@
     <string name="somethingos_qs_edit_resize">Change size</string>
     <!-- Quick Settings: name of the tall brightness slider, e.g. in the add sheet -->
     <string name="somethingos_qs_brightness">Brightness</string>
+    <!-- Quick Settings: name of the ringer tile (ring, vibrate or silent) -->
+    <string name="somethingos_qs_ringer_label">Sound mode</string>
+    <!-- Quick Settings ringer tile: the phone rings -->
+    <string name="somethingos_qs_ringer_ring">Ring</string>
+    <!-- Quick Settings ringer tile: the phone vibrates instead of ringing -->
+    <string name="somethingos_qs_ringer_vibrate">Vibrate</string>
+    <!-- Quick Settings ringer tile: the phone neither rings nor vibrates -->
+    <string name="somethingos_qs_ringer_silent">Silent</string>
 </resources>

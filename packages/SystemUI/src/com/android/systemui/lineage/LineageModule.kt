@@ -33,6 +33,7 @@ import com.android.systemui.qs.tiles.VpnTile
 import com.android.systemui.qs.tiles.base.shared.model.QSTileConfig
 import com.android.systemui.qs.tiles.base.shared.model.QSTileUIConfig
 import com.android.systemui.res.R
+import com.android.systemui.somethingos.SomethingRingerTile
 
 import dagger.Binds
 import dagger.Module
@@ -101,6 +102,12 @@ interface LineageModule {
     @IntoMap
     @StringKey(VpnTile.TILE_SPEC)
     fun bindVpnTile(vpnTile: VpnTile): QSTileImpl<*>
+
+    /** SomethingOS: inject SomethingRingerTile (NothingOS's ringer tile) into tileMap */
+    @Binds
+    @IntoMap
+    @StringKey(SomethingRingerTile.TILE_SPEC)
+    fun bindSomethingRingerTile(ringerTile: SomethingRingerTile): QSTileImpl<*>
 
     companion object {
         const val AMBIENT_DISPLAY_TILE_SPEC = "ambient_display"
@@ -262,6 +269,22 @@ interface LineageModule {
                     ),
                 instanceId = uiEventLogger.getNewInstanceId(),
                 category = TileCategory.CONNECTIVITY,
+            )
+
+        // SomethingOS: ringer tile
+        @Provides
+        @IntoMap
+        @StringKey(SomethingRingerTile.TILE_SPEC)
+        fun provideSomethingRingerTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(SomethingRingerTile.TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.somethingos_ic_ringer_normal,
+                        labelRes = R.string.somethingos_qs_ringer_label,
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.UTILITIES,
             )
     }
 }

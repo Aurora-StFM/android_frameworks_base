@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -100,6 +101,8 @@ import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.TileUiState
+import com.android.systemui.somethingos.SomethingRingerSelector
+import com.android.systemui.somethingos.SomethingRingerTile
 import com.android.systemui.somethingos.SomethingTileColors
 import com.android.systemui.somethingos.SomethingTileSize
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
@@ -349,6 +352,12 @@ fun ContentScope.Tile(
                                     currentBounceableInfo.bounceable.iconBounceScale
                                 },
                         )
+                    } else if (tile.spec.spec == SomethingRingerTile.TILE_SPEC) {
+                        // SomethingOS: the wide ringer tile is a three-position selector
+                        SomethingRingerSelector(
+                            onLongClick = longClick,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     } else {
                         val iconShape by TileDefaults.animateIconShapeAsState(uiState)
                         val secondaryClick: (() -> Unit)? =
@@ -531,18 +540,26 @@ fun SomethingStaticTile(
                     iconShape = TileDefaults.animateIconShapeAsState(uiState).value,
                 )
             else ->
-                LargeTileContent(
-                    label = uiState.label,
-                    secondaryLabel = uiState.secondaryLabel,
-                    iconProvider = iconProvider,
-                    sideDrawable = null,
-                    colors = colors,
-                    iconShape = TileDefaults.animateIconShapeAsState(uiState).value,
-                    squishiness = { 1f },
-                    modifier =
-                        Modifier.align(Alignment.CenterStart)
-                            .largeTilePadding(isDualTarget = uiState.handlesSettingsClick),
-                )
+                if (tile.spec.spec == SomethingRingerTile.TILE_SPEC) {
+                    SomethingRingerSelector(
+                        onLongClick = null,
+                        modifier = Modifier.fillMaxSize(),
+                        interactive = false,
+                    )
+                } else {
+                    LargeTileContent(
+                        label = uiState.label,
+                        secondaryLabel = uiState.secondaryLabel,
+                        iconProvider = iconProvider,
+                        sideDrawable = null,
+                        colors = colors,
+                        iconShape = TileDefaults.animateIconShapeAsState(uiState).value,
+                        squishiness = { 1f },
+                        modifier =
+                            Modifier.align(Alignment.CenterStart)
+                                .largeTilePadding(isDualTarget = uiState.handlesSettingsClick),
+                    )
+                }
         }
     }
 }
