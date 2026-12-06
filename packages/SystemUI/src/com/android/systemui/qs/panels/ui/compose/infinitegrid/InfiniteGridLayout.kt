@@ -251,14 +251,13 @@ constructor(
             }
         LaunchedEffect(currentTiles, largeTiles) { listState.updateTiles(currentTiles, largeTiles) }
 
-        DefaultEditTileGrid(
+        // SomethingOS: NothingOS-style edit mode (was DefaultEditTileGrid)
+        SomethingEditTileGrid(
             listState = listState,
             allTiles = tiles,
             modifier = modifier,
             scrollState = scrollState,
-            snapshotViewModel = snapshotViewModel,
             onStopEditing = onStopEditing,
-            topBarActions = actions,
         ) { action ->
             // Opening the dialog doesn't require a snapshot
             if (action != EditAction.ResetGrid) {

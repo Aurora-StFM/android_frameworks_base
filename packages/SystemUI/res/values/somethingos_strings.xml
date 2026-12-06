@@ -10,4 +10,12 @@
     <string name="somethingos_volume_expand">Show all volumes</string>
     <!-- Quick Settings: content description of the tall media volume slider -->
     <string name="somethingos_qs_media_volume">Media volume</string>
+    <!-- Quick Settings edit mode (NothingOS style): button that finishes editing -->
+    <string name="somethingos_qs_edit_save">Save</string>
+    <!-- Quick Settings edit mode: content description of the button that shows tiles to add -->
+    <string name="somethingos_qs_edit_add">Add tiles</string>
+    <!-- Quick Settings edit mode: content description of the button that resets the tiles -->
+    <string name="somethingos_qs_edit_reset">Reset tiles</string>
+    <!-- Quick Settings edit mode: hint at the top of the sheet of tiles to add -->
+    <string name="somethingos_qs_edit_add_hint">Tap or hold and drag to add, rearrange tiles</string>
 </resources>

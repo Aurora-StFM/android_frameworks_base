@@ -32,6 +32,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalOverscrollFactory
@@ -85,6 +87,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -134,6 +137,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -602,6 +606,8 @@ private fun CurrentTilesGrid(
     listState: EditTileListState,
     selectionState: MutableSelectionState,
     onEditAction: (EditAction) -> Unit,
+    // SomethingOS: NothingOS shows the tiles without a framed box
+    framed: Boolean = true,
 ) {
     val currentListState by rememberUpdatedState(listState)
     val totalRows = listState.tiles.lastOrNull()?.row ?: 0
@@ -622,11 +628,13 @@ private fun CurrentTilesGrid(
         modifier =
             Modifier.fillMaxWidth()
                 .height { totalHeight.roundToPx() }
-                .border(
-                    width = 2.dp,
-                    color = primaryColor,
-                    shape = RoundedCornerShape(GridBackgroundCornerRadius),
-                )
+                .thenIf(framed) {
+                    Modifier.border(
+                        width = 2.dp,
+                        color = primaryColor,
+                        shape = RoundedCornerShape(GridBackgroundCornerRadius),
+                    )
+                }
                 .dragAndDropTileList(gridState, { gridContentOffset }, listState) { spec ->
                     onEditAction(EditAction.SetTiles(currentListState.tileSpecs()))
                     selectionState.select(spec)
@@ -634,12 +642,14 @@ private fun CurrentTilesGrid(
                 .onGloballyPositioned { coordinates ->
                     gridContentOffset = coordinates.positionInRoot()
                 }
-                .drawBehind {
-                    drawRoundRect(
-                        primaryColor,
-                        cornerRadius = CornerRadius(GridBackgroundCornerRadius.toPx()),
-                        alpha = .15f,
-                    )
+                .thenIf(framed) {
+                    Modifier.drawBehind {
+                        drawRoundRect(
+                            primaryColor,
+                            cornerRadius = CornerRadius(GridBackgroundCornerRadius.toPx()),
+                            alpha = .15f,
+                        )
+                    }
                 }
                 .sysuiResTag(CURRENT_TILES_GRID_TEST_TAG),
     ) {
@@ -906,7 +916,8 @@ private fun rememberTileState(
 
     LaunchedEffect(selectionState.selection, selectionState.placementEnabled) {
         tileState.value =
-            selectionState.tileStateFor(tile.tileSpec, tileState.value, canShowRemovalBadge = false)
+            // SomethingOS: every removable tile shows its remove badge, as in NothingOS
+            selectionState.tileStateFor(tile.tileSpec, tileState.value, canShowRemovalBadge = true)
     }
 
     return tileState
@@ -1413,12 +1424,13 @@ private object EditModeTileDefaults {
 
     @Composable
     fun editTileColors(): TileColors =
+        // SomethingOS: the same solid tiles as outside edit mode
         TileColors(
-            background = LocalAndroidColorScheme.current.surfaceEffect1,
-            iconBackground = LocalAndroidColorScheme.current.surfaceEffect2,
-            label = MaterialTheme.colorScheme.onSurface,
-            secondaryLabel = MaterialTheme.colorScheme.onSurface,
-            icon = MaterialTheme.colorScheme.onSurface,
+            background = colorResource(R.color.somethingos_qs_tile),
+            iconBackground = colorResource(R.color.somethingos_qs_tile_icon_circle),
+            label = colorResource(R.color.somethingos_qs_tile_label),
+            secondaryLabel = colorResource(R.color.somethingos_qs_tile_secondary_label),
+            icon = colorResource(R.color.somethingos_qs_tile_icon),
         )
 }
 
@@ -1426,3 +1438,169 @@ private const val EDIT_MODE_ROOT_TEST_TAG = "EditModeRoot"
 private const val CURRENT_TILES_GRID_TEST_TAG = "CurrentTilesGrid"
 private const val AVAILABLE_TILES_GRID_TEST_TAG = "AvailableTilesGrid"
 private const val AVAILABLE_TILE_TEST_TAG = "AvailableTileTestTag"
+
+// SomethingOS: NothingOS-style edit mode. The current tiles are shown without a frame, each with
+// a remove badge, under a top bar with add, reset and Save; the tiles to add are in a sheet that
+// slides up from the bottom when add is tapped. Android's drag and drop, selection, resizing and
+// snapshots are reused unchanged.
+@Composable
+fun SomethingEditTileGrid(
+    listState: EditTileListState,
+    allTiles: List<EditTileViewModel>,
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    onStopEditing: () -> Unit = {},
+    onEditAction: (EditAction) -> Unit = {},
+) {
+    val selectionState = rememberSelectionState()
+    AutoSelectTiles(listState, selectionState)
+
+    LaunchedEffect(selectionState.placementEvent) {
+        selectionState.placementEvent?.let { event ->
+            listState
+                .targetIndexForPlacement(event)
+                .takeIf { it != INVALID_INDEX }
+                ?.let { onEditAction(EditAction.InsertTile(event.movingSpec, it)) }
+        }
+    }
+
+    var showAddSheet by remember { mutableStateOf(false) }
+    // The sheet gets out of the way while a tile from it is dragged into the grid.
+    val draggingFromSheet = listState.dragInProgress && listState.dragType == DragType.Add
+
+    Box(modifier.fillMaxSize().sysuiResTag(EDIT_MODE_ROOT_TEST_TAG)) {
+        Column(Modifier.fillMaxSize()) {
+            SomethingEditTopBar(
+                addSheetShown = showAddSheet,
+                onAdd = { showAddSheet = !showAddSheet },
+                onReset = { onEditAction(EditAction.ResetGrid) },
+                onSave = onStopEditing,
+            )
+            CompositionLocalProvider(
+                LocalOverscrollFactory provides rememberOffsetOverscrollEffectFactory()
+            ) {
+                val noPadding = PaddingValues(0.dp)
+                AutoScrollGrid(listState, scrollState, noPadding)
+                NavBarInsetScrollZone {
+                    EditModeScrollableColumn(
+                        listState = listState,
+                        selectionState = selectionState,
+                        innerPadding = noPadding,
+                        scrollState = scrollState,
+                        onEditAction = onEditAction,
+                    ) {
+                        CurrentTilesGrid(
+                            listState = listState,
+                            selectionState = selectionState,
+                            onEditAction = onEditAction,
+                            framed = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showAddSheet && !draggingFromSheet,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            SomethingAddTilesSheet {
+                AvailableTileGrid(
+                    allTiles,
+                    selectionState,
+                    listState.columns,
+                    canLayoutTile = true,
+                    { onEditAction(EditAction.AddTile(it)) }, // Add to the end
+                    listState,
+                )
+            }
+        }
+    }
+}
+
+/** Round add and reset buttons on the start side, a Save pill on the end side. */
+@Composable
+private fun SomethingEditTopBar(
+    addSheetShown: Boolean,
+    onAdd: () -> Unit,
+    onReset: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val buttonColor = colorResource(R.color.somethingos_qs_tile)
+    val iconColor = colorResource(R.color.somethingos_qs_tile_label)
+    val saveColor = colorResource(R.color.somethingos_qs_tile_active)
+    val saveTextColor = colorResource(R.color.somethingos_qs_tile_active_icon)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+    ) {
+        IconButton(
+            onClick = onAdd,
+            colors =
+                IconButtonDefaults.iconButtonColors(
+                    containerColor = if (addSheetShown) saveColor else buttonColor,
+                    contentColor = if (addSheetShown) saveTextColor else iconColor,
+                ),
+        ) {
+            Icon(
+                Icons.Default.Add,
+                contentDescription = stringResource(R.string.somethingos_qs_edit_add),
+            )
+        }
+        IconButton(
+            onClick = onReset,
+            colors =
+                IconButtonDefaults.iconButtonColors(
+                    containerColor = buttonColor,
+                    contentColor = iconColor,
+                ),
+        ) {
+            Icon(
+                Icons.Default.Refresh,
+                contentDescription = stringResource(R.string.somethingos_qs_edit_reset),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        TextButton(
+            onClick = onSave,
+            colors =
+                ButtonDefaults.textButtonColors(
+                    containerColor = saveColor,
+                    contentColor = saveTextColor,
+                ),
+        ) {
+            Text(
+                text = stringResource(R.string.somethingos_qs_edit_save),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
+
+/** The tiles to add, in a rounded sheet over the lower part of the panel. */
+@Composable
+private fun SomethingAddTilesSheet(content: @Composable () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            Modifier.fillMaxWidth()
+                .fillMaxHeight(0.6f)
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(colorResource(R.color.somethingos_qs_tile))
+                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState())
+                .sysuiResTag(AVAILABLE_TILES_GRID_TEST_TAG),
+    ) {
+        Text(
+            text = stringResource(R.string.somethingos_qs_edit_add_hint),
+            color = colorResource(R.color.somethingos_qs_tile_label),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(vertical = 16.dp),
+        )
+        content()
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.systemBars))
+    }
+}
