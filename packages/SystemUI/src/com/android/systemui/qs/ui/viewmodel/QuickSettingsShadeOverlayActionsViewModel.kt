@@ -51,6 +51,18 @@ constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewM
                         put(Swipe.Up, hideQuickSettings)
                     }
 
+                    if (!isEditing) {
+                        // SomethingOS: swipe sideways back to notifications, as in NothingOS
+                        put(
+                            Swipe.End,
+                            ShowOverlay(
+                                Overlays.NotificationsShade,
+                                hideCurrentOverlays =
+                                    HideCurrentOverlays.Some(Overlays.QuickSettingsShade),
+                            ),
+                        )
+                    }
+
                     put(
                         Swipe.Down(fromSource = TopEdgeStartHalf),
                         ShowOverlay(

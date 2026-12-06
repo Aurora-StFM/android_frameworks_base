@@ -43,6 +43,13 @@ class NotificationsShadeOverlayActionsViewModel @AssistedInject constructor() :
                         Overlays.QuickSettingsShade,
                         hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.NotificationsShade),
                     ),
+                // SomethingOS: swipe sideways to Quick Settings, as in NothingOS (it sits on
+                // the end side, so swipe towards the start)
+                Swipe.Start to
+                    ShowOverlay(
+                        Overlays.QuickSettingsShade,
+                        hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.NotificationsShade),
+                    ),
             )
         )
     }
