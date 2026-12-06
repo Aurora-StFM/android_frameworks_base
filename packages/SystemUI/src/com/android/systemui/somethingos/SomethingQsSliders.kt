@@ -11,11 +11,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -270,24 +271,34 @@ private fun TallSlider(
         val iconCentre = with(LocalDensity.current) { ICON_BOTTOM.toPx() }
         val iconCovered = height > 1f && shown * height >= iconCentre
         val iconTint = if (iconCovered) iconOnFill else iconOnTrack
-        Row(
-            verticalAlignment = Alignment.Bottom,
+        Box(
             modifier =
                 Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = ICON_BOTTOM - ICON_SIZE / 2),
+                    .padding(bottom = ICON_BOTTOM - ICON_SIZE / 2)
+                    .size(ICON_SIZE)
         ) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(ICON_SIZE),
+                modifier = Modifier.fillMaxSize(),
             )
             if (iconBadge != null) {
+                // Overlapping the icon's lower right, with the icon cut away behind it.
                 Text(
                     text = iconBadge,
                     color = iconTint,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
+                    lineHeight = 11.sp,
+                    modifier =
+                        Modifier.align(Alignment.BottomEnd)
+                            .offset(x = 3.dp, y = 2.dp)
+                            .background(
+                                if (iconCovered) fill else track,
+                                RoundedCornerShape(percent = 50),
+                            )
+                            .padding(horizontal = 1.5.dp),
                 )
             }
         }
