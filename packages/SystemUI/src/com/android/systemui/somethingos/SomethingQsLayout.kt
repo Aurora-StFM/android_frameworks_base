@@ -96,17 +96,23 @@ sealed interface SomethingQsPiece {
 }
 
 /**
- * The pieces in order: the tiles, with each slider inserted before the tile at its saved index
- * (volume first), or at the end if its index is past the last tile.
+ * The pieces in order: the tiles, with each slider inserted before the tile at its saved index,
+ * or at the end if its index is past the last tile. When both sliders have the same index, volume
+ * comes first unless [brightnessFirst].
  */
-fun somethingPieces(tileCount: Int, volumeIndex: Int, brightnessIndex: Int): List<SomethingQsPiece> {
+fun somethingPieces(
+    tileCount: Int,
+    volumeIndex: Int,
+    brightnessIndex: Int,
+    brightnessFirst: Boolean = false,
+): List<SomethingQsPiece> {
     val pieces = mutableListOf<SomethingQsPiece>()
+    val volume = SomethingQsPiece.MEDIA_VOLUME to volumeIndex
+    val brightness = SomethingQsPiece.BRIGHTNESS to brightnessIndex
     val sliders =
-        listOf(
-                SomethingQsPiece.MEDIA_VOLUME to volumeIndex,
-                SomethingQsPiece.BRIGHTNESS to brightnessIndex,
-            )
-            .filter { it.second >= 0 }
+        (if (brightnessFirst) listOf(brightness, volume) else listOf(volume, brightness)).filter {
+            it.second >= 0
+        }
     for (index in 0..tileCount) {
         sliders.filter { it.second == index || (index == tileCount && it.second > tileCount) }
             .forEach { pieces += SomethingQsPiece.Slider(it.first) }

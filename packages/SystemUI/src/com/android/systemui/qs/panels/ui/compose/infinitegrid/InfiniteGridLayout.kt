@@ -170,6 +170,7 @@ constructor(
                     volumeIndex = layout.volumeIndex.orDefaultSliderIndex(defaultSliderIndex),
                     brightnessIndex =
                         layout.brightnessIndex.orDefaultSliderIndex(defaultSliderIndex),
+                    brightnessFirst = layout.brightnessFirst,
                 )
             val sizes =
                 pieces.map {
@@ -343,6 +344,7 @@ constructor(
                 onEditAction = onEditAction,
                 onSetCard = { spec, isCard -> somethingQsLayoutRepository.setCard(spec.spec, isCard) },
                 onSetSliderIndex = somethingQsLayoutRepository::setSliderIndex,
+                onSetSliderPositions = somethingQsLayoutRepository::setSliderPositions,
             )
         } else {
             // SomethingOS: NothingOS-style edit mode (was DefaultEditTileGrid)

@@ -34,6 +34,8 @@ data class SomethingQsLayoutModel(
     val cards: Set<String> = emptySet(),
     val volumeIndex: Int = -1,
     val brightnessIndex: Int = -1,
+    /** Whether brightness comes before volume when both have the same index. */
+    val brightnessFirst: Boolean = false,
 )
 
 @SysUISingleton
@@ -78,6 +80,17 @@ constructor(@Application private val context: Context, private val userTracker: 
         )
     }
 
+    /** Both slider positions at once, e.g. after dragging in edit mode. */
+    fun setSliderPositions(volumeIndex: Int, brightnessIndex: Int, brightnessFirst: Boolean) {
+        write(
+            mutableLayout.value.copy(
+                volumeIndex = volumeIndex,
+                brightnessIndex = brightnessIndex,
+                brightnessFirst = brightnessFirst,
+            )
+        )
+    }
+
     /** Back to Android's layout with the sliders in their default place (edit mode's reset). */
     fun reset() {
         write(SomethingQsLayoutModel())
@@ -99,6 +112,7 @@ constructor(@Application private val context: Context, private val userTracker: 
                     else (0 until cards.length()).map { cards.getString(it) }.toSet(),
                 volumeIndex = obj.optInt(KEY_VOLUME, -1),
                 brightnessIndex = obj.optInt(KEY_BRIGHTNESS, -1),
+                brightnessFirst = obj.optBoolean(KEY_BRIGHTNESS_FIRST, false),
             )
         } catch (e: Exception) {
             SomethingQsLayoutModel()
@@ -112,6 +126,7 @@ constructor(@Application private val context: Context, private val userTracker: 
                 .put(KEY_CARDS, JSONArray(model.cards.sorted()))
                 .put(KEY_VOLUME, model.volumeIndex)
                 .put(KEY_BRIGHTNESS, model.brightnessIndex)
+                .put(KEY_BRIGHTNESS_FIRST, model.brightnessFirst)
         Settings.Secure.putStringForUser(
             context.contentResolver,
             SETTING,
@@ -125,5 +140,6 @@ constructor(@Application private val context: Context, private val userTracker: 
         private const val KEY_CARDS = "cards"
         private const val KEY_VOLUME = "volume"
         private const val KEY_BRIGHTNESS = "brightness"
+        private const val KEY_BRIGHTNESS_FIRST = "brightnessFirst"
     }
 }

@@ -49,6 +49,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -1600,28 +1601,175 @@ private fun SomethingEditTopBar(
     }
 }
 
-/** The tiles to add, in a rounded sheet over the lower part of the panel. */
+/**
+ * The tiles to add, in a rounded sheet over the lower part of the panel. Dragging the top (handle
+ * and hint) makes it taller, up to almost the whole panel, or shorter, as in NothingOS.
+ */
 @Composable
 private fun SomethingAddTilesSheet(content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val maxHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        var heightFraction by remember { mutableStateOf(0.55f) }
+        val animatedFraction by
+            animateFloatAsState(heightFraction, label = "QSEditAddSheetHeight")
+        var dragging by remember { mutableStateOf(false) }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier =
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(if (dragging) heightFraction else animatedFraction)
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(colorResource(R.color.somethingos_qs_tile))
+                    .sysuiResTag(AVAILABLE_TILES_GRID_TEST_TAG),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier =
+                    Modifier.fillMaxWidth().pointerInput(maxHeightPx) {
+                        detectVerticalDragGestures(
+                            onDragStart = { dragging = true },
+                            onDragEnd = {
+                                dragging = false
+                                // Settle at half or nearly full height
+                                heightFraction = if (heightFraction > 0.72f) 0.92f else 0.55f
+                            },
+                            onDragCancel = { dragging = false },
+                            onVerticalDrag = { change, amount ->
+                                change.consume()
+                                if (maxHeightPx > 0f) {
+                                    heightFraction =
+                                        (heightFraction - amount / maxHeightPx).coerceIn(0.3f, 0.92f)
+                                }
+                            },
+                        )
+                    },
+            ) {
+                Box(
+                    Modifier.padding(top = 10.dp)
+                        .size(width = 32.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colorResource(R.color.somethingos_qs_tile_icon_circle))
+                )
+                Text(
+                    text = stringResource(R.string.somethingos_qs_edit_add_hint),
+                    color = colorResource(R.color.somethingos_qs_tile_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 16.dp)
+                        .verticalScroll(rememberScrollState()),
+            ) {
+                content()
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.systemBars))
+            }
+        }
+    }
+}
+
+/**
+ * NothingOS's tile picker: one flat grid of round icons with the name underneath, removed
+ * sliders first, then the tiles that can be added (in Android's order, without its category
+ * headings). Tapping one adds it at the end.
+ */
+@Composable
+private fun SomethingTilePicker(
+    availableTiles: List<EditTileViewModel>,
+    hiddenSliders: List<Int>,
+    columns: Int,
+    onAddTile: (TileSpec) -> Unit,
+    onAddSlider: (Int) -> Unit,
+) {
+    val sortedTiles =
+        remember(availableTiles) { groupAndSort(availableTiles).values.flatten() }
+    val items: List<@Composable () -> Unit> =
+        hiddenSliders.map { slider ->
+            @Composable {
+                SomethingPickerItem(
+                    label =
+                        stringResource(
+                            if (slider == SomethingQsPiece.MEDIA_VOLUME) {
+                                R.string.somethingos_qs_media_volume
+                            } else {
+                                R.string.somethingos_qs_brightness
+                            }
+                        ),
+                    onClick = { onAddSlider(slider) },
+                ) { tint ->
+                    Icon(
+                        painter =
+                            painterResource(
+                                if (slider == SomethingQsPiece.MEDIA_VOLUME) {
+                                    R.drawable.somethingos_ic_qs_volume
+                                } else {
+                                    R.drawable.somethingos_ic_qs_brightness
+                                }
+                            ),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        } +
+            sortedTiles.map { tile ->
+                @Composable {
+                    SomethingPickerItem(
+                        label = tile.label.text,
+                        onClick = { onAddTile(tile.tileSpec) },
+                    ) { tint ->
+                        SmallTileContent(iconProvider = { tile.icon }, color = tint)
+                    }
+                }
+            }
+    Column(verticalArrangement = spacedBy(20.dp), modifier = Modifier.fillMaxWidth()) {
+        items.chunked(columns).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                row.forEach { item -> Box(Modifier.weight(1f)) { item() } }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SomethingPickerItem(
+    label: String,
+    onClick: () -> Unit,
+    icon: @Composable (tint: Color) -> Unit,
+) {
+    val iconTint = colorResource(R.color.somethingos_qs_tile_label)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
             Modifier.fillMaxWidth()
-                .fillMaxHeight(0.6f)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(colorResource(R.color.somethingos_qs_tile))
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState())
-                .sysuiResTag(AVAILABLE_TILES_GRID_TEST_TAG),
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClickLabel = label, onClick = onClick)
+                .padding(vertical = 4.dp),
     ) {
+        Box(
+            Modifier.size(56.dp)
+                .clip(CircleShape)
+                .background(colorResource(R.color.somethingos_qs_tile_icon_circle)),
+            contentAlignment = Alignment.Center,
+        ) {
+            icon(iconTint)
+        }
         Text(
-            text = stringResource(R.string.somethingos_qs_edit_add_hint),
-            color = colorResource(R.color.somethingos_qs_tile_label),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(vertical = 16.dp),
+            text = label,
+            color = colorResource(R.color.somethingos_qs_tile_secondary_label),
+            style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
-        content()
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.systemBars))
     }
 }
 
@@ -1653,6 +1801,10 @@ fun SomethingFreeFormEditGrid(
     onEditAction: (EditAction) -> Unit = {},
     onSetCard: (TileSpec, Boolean) -> Unit = { _, _ -> },
     onSetSliderIndex: (slider: Int, index: Int) -> Unit = { _, _ -> },
+    onSetSliderPositions:
+        (volumeIndex: Int, brightnessIndex: Int, brightnessFirst: Boolean) -> Unit =
+        { _, _, _ ->
+        },
 ) {
     val liveTiles = LocalSomethingLiveTiles.current
     val sliders = LocalSomethingQsSliders.current
@@ -1681,6 +1833,7 @@ fun SomethingFreeFormEditGrid(
                     tileCount = currentSpecs.size,
                     volumeIndex = layout.volumeIndex.orDefaultSliderIndex(defaultIndex),
                     brightnessIndex = layout.brightnessIndex.orDefaultSliderIndex(defaultIndex),
+                    brightnessFirst = layout.brightnessFirst,
                 )
                 .map {
                     when (it) {
@@ -1710,12 +1863,19 @@ fun SomethingFreeFormEditGrid(
         if (newOrder == baseOrder) return
         val newSpecs = newOrder.filterIsInstance<SomethingPieceRef.Tile>().map { it.spec }
         if (newSpecs != currentSpecs) onEditAction(EditAction.SetTiles(newSpecs))
-        newOrder.forEachIndexed { index, ref ->
-            if (ref is SomethingPieceRef.Slider) {
-                val tilesBefore = newOrder.take(index).count { it is SomethingPieceRef.Tile }
-                onSetSliderIndex(ref.slider, tilesBefore)
-            }
+        // Each slider's index is the number of tiles before it; a removed slider stays removed.
+        fun indexOf(slider: Int): Int {
+            val at = newOrder.indexOf(SomethingPieceRef.Slider(slider))
+            return if (at < 0) SomethingQsPiece.SLIDER_HIDDEN
+            else newOrder.take(at).count { it is SomethingPieceRef.Tile }
         }
+        val volumeAt = newOrder.indexOf(SomethingPieceRef.Slider(SomethingQsPiece.MEDIA_VOLUME))
+        val brightnessAt = newOrder.indexOf(SomethingPieceRef.Slider(SomethingQsPiece.BRIGHTNESS))
+        onSetSliderPositions(
+            indexOf(SomethingQsPiece.MEDIA_VOLUME),
+            indexOf(SomethingQsPiece.BRIGHTNESS),
+            brightnessAt in 0 until volumeAt,
+        )
     }
 
     fun cycleSize(spec: TileSpec) {
@@ -1921,44 +2081,12 @@ fun SomethingFreeFormEditGrid(
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             SomethingAddTilesSheet {
-                if (hiddenSliders.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                    ) {
-                        hiddenSliders.forEach { slider ->
-                            TextButton(
-                                onClick = { onSetSliderIndex(slider, currentSpecs.size) },
-                                colors =
-                                    ButtonDefaults.textButtonColors(
-                                        containerColor =
-                                            colorResource(R.color.somethingos_qs_tile_icon_circle),
-                                        contentColor =
-                                            colorResource(R.color.somethingos_qs_tile_label),
-                                    ),
-                            ) {
-                                Text(
-                                    text =
-                                        stringResource(
-                                            if (slider == SomethingQsPiece.MEDIA_VOLUME) {
-                                                R.string.somethingos_qs_media_volume
-                                            } else {
-                                                R.string.somethingos_qs_brightness
-                                            }
-                                        ),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        }
-                    }
-                }
-                AvailableTileGrid(
-                    allTiles,
-                    rememberSelectionState(),
-                    columns,
-                    canLayoutTile = true,
-                    { onEditAction(EditAction.AddTile(it)) }, // Add to the end
-                    listState,
+                SomethingTilePicker(
+                    availableTiles = allTiles.filter { !it.isCurrent },
+                    hiddenSliders = hiddenSliders,
+                    columns = columns,
+                    onAddTile = { onEditAction(EditAction.AddTile(it)) }, // Add to the end
+                    onAddSlider = { onSetSliderIndex(it, currentSpecs.size) },
                 )
             }
         }
