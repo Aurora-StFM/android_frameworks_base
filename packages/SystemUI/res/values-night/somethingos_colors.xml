@@ -16,6 +16,8 @@
 
     <!-- Quick Settings tiles, NothingOS style. Dark values measured from NothingOS;
          light values follow the Settings palette until measured. -->
+    <!-- Lines showing the grid cells while a tile is dragged in edit mode -->
+    <color name="somethingos_qs_edit_grid_line">#2E2E2E</color>
     <color name="somethingos_qs_tile">#1B1B1B</color>
     <color name="somethingos_qs_tile_active">#FFFFFF</color>
     <color name="somethingos_qs_tile_active_icon">#111111</color>

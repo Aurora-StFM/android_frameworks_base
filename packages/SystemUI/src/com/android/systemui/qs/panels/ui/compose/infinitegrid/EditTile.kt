@@ -109,6 +109,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -128,9 +129,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -139,6 +142,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1527,7 +1531,7 @@ fun SomethingEditTileGrid(
             exit = slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            SomethingAddTilesSheet {
+            SomethingAddTilesSheet(onDismiss = { showAddSheet = false }) {
                 AvailableTileGrid(
                     allTiles,
                     selectionState,
@@ -1602,14 +1606,18 @@ private fun SomethingEditTopBar(
 }
 
 /**
- * The tiles to add, in a rounded sheet over the lower part of the panel. Dragging the top (handle
- * and hint) makes it taller, up to almost the whole panel, or shorter, as in NothingOS.
+ * The tiles to add, in a black sheet over the whole panel, as in NothingOS. Dragging the top
+ * (handle and hint) down far enough closes it ([onDismiss]); otherwise it springs back.
  */
 @Composable
-private fun SomethingAddTilesSheet(content: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun SomethingAddTilesSheet(
+    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val maxHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
-        var heightFraction by remember { mutableStateOf(0.55f) }
+        var heightFraction by remember { mutableStateOf(1f) }
         val animatedFraction by
             animateFloatAsState(heightFraction, label = "QSEditAddSheetHeight")
         var dragging by remember { mutableStateOf(false) }
@@ -1620,7 +1628,7 @@ private fun SomethingAddTilesSheet(content: @Composable () -> Unit) {
                     .fillMaxWidth()
                     .fillMaxHeight(if (dragging) heightFraction else animatedFraction)
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(colorResource(R.color.somethingos_qs_tile))
+                    .background(colorResource(R.color.somethingos_shade_background))
                     .sysuiResTag(AVAILABLE_TILES_GRID_TEST_TAG),
         ) {
             Column(
@@ -1631,15 +1639,15 @@ private fun SomethingAddTilesSheet(content: @Composable () -> Unit) {
                             onDragStart = { dragging = true },
                             onDragEnd = {
                                 dragging = false
-                                // Settle at half or nearly full height
-                                heightFraction = if (heightFraction > 0.72f) 0.92f else 0.55f
+                                if (heightFraction < 0.7f) onDismiss()
+                                heightFraction = 1f
                             },
                             onDragCancel = { dragging = false },
                             onVerticalDrag = { change, amount ->
                                 change.consume()
                                 if (maxHeightPx > 0f) {
                                     heightFraction =
-                                        (heightFraction - amount / maxHeightPx).coerceIn(0.3f, 0.92f)
+                                        (heightFraction - amount / maxHeightPx).coerceIn(0.2f, 1f)
                                 }
                             },
                         )
@@ -1674,9 +1682,10 @@ private fun SomethingAddTilesSheet(content: @Composable () -> Unit) {
 }
 
 /**
- * NothingOS's tile picker: one flat grid of round icons with the name underneath, removed
- * sliders first, then the tiles that can be added (in Android's order, without its category
- * headings). Tapping one adds it at the end.
+ * NothingOS's tile picker: one flat grid of round icons with the name underneath (and the app's
+ * icon as a badge for tiles from apps), removed sliders first, then the tiles that can be added
+ * (in Android's order, without its category headings). Tapping one adds it at the end; holding
+ * one starts dragging it into the grid ([dragHandler]).
  */
 @Composable
 private fun SomethingTilePicker(
@@ -1685,6 +1694,7 @@ private fun SomethingTilePicker(
     columns: Int,
     onAddTile: (TileSpec) -> Unit,
     onAddSlider: (Int) -> Unit,
+    dragHandler: SomethingPickerDragHandler,
 ) {
     val sortedTiles =
         remember(availableTiles) { groupAndSort(availableTiles).values.flatten() }
@@ -1701,6 +1711,8 @@ private fun SomethingTilePicker(
                             }
                         ),
                     onClick = { onAddSlider(slider) },
+                    dragRef = SomethingPieceRef.Slider(slider),
+                    dragHandler = dragHandler,
                 ) { tint ->
                     Icon(
                         painter =
@@ -1723,6 +1735,9 @@ private fun SomethingTilePicker(
                     SomethingPickerItem(
                         label = tile.label.text,
                         onClick = { onAddTile(tile.tileSpec) },
+                        dragRef = SomethingPieceRef.Tile(tile.tileSpec),
+                        dragHandler = dragHandler,
+                        appIcon = tile.appIcon as? Icon.Loaded,
                     ) { tint ->
                         SmallTileContent(iconProvider = { tile.icon }, color = tint)
                     }
@@ -1738,28 +1753,70 @@ private fun SomethingTilePicker(
     }
 }
 
+/** Receives a drag that starts on a picker item; positions are in root coordinates. */
+private interface SomethingPickerDragHandler {
+    fun onStart(ref: SomethingPieceRef, icon: @Composable (tint: Color) -> Unit, position: Offset)
+
+    fun onMove(position: Offset)
+
+    fun onEnd(dropped: Boolean)
+}
+
 @Composable
 private fun SomethingPickerItem(
     label: String,
     onClick: () -> Unit,
+    dragRef: SomethingPieceRef,
+    dragHandler: SomethingPickerDragHandler,
+    appIcon: Icon.Loaded? = null,
     icon: @Composable (tint: Color) -> Unit,
 ) {
     val iconTint = colorResource(R.color.somethingos_qs_tile_label)
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val currentIcon by rememberUpdatedState(icon)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
             Modifier.fillMaxWidth()
+                .onGloballyPositioned { coordinates = it }
+                .pointerInput(dragRef, dragHandler) {
+                    fun toRoot(local: Offset) =
+                        coordinates?.takeIf { it.isAttached }?.localToRoot(local) ?: local
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { dragHandler.onStart(dragRef, currentIcon, toRoot(it)) },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            dragHandler.onMove(toRoot(change.position))
+                        },
+                        onDragEnd = { dragHandler.onEnd(dropped = true) },
+                        onDragCancel = { dragHandler.onEnd(dropped = false) },
+                    )
+                }
                 .clip(RoundedCornerShape(16.dp))
                 .clickable(onClickLabel = label, onClick = onClick)
                 .padding(vertical = 4.dp),
     ) {
-        Box(
-            Modifier.size(56.dp)
-                .clip(CircleShape)
-                .background(colorResource(R.color.somethingos_qs_tile_icon_circle)),
-            contentAlignment = Alignment.Center,
-        ) {
-            icon(iconTint)
+        Box {
+            Box(
+                Modifier.size(56.dp)
+                    .clip(CircleShape)
+                    .background(colorResource(R.color.somethingos_qs_tile)),
+                contentAlignment = Alignment.Center,
+            ) {
+                icon(iconTint)
+            }
+            if (appIcon != null) {
+                // The app the tile comes from, as a small badge on the circle (NothingOS)
+                Image(
+                    painter = rememberDrawablePainter(appIcon.drawable),
+                    contentDescription = null,
+                    modifier =
+                        Modifier.align(Alignment.BottomEnd)
+                            .offset(x = 2.dp, y = 2.dp)
+                            .size(18.dp)
+                            .clip(CircleShape),
+                )
+            }
         }
         Text(
             text = label,
@@ -1778,7 +1835,16 @@ private fun SomethingPickerItem(
 // and tiles a resize badge (bottom end) cycling small -> wide -> card. Long press and drag moves
 // a piece, the others make room; the order is saved when the piece is let go (tile order through
 // Android, slider positions in SomethingQsLayoutRepository). Removed sliders can be added back
-// from the add sheet.
+// from the add sheet. Holding a tile or slider in the sheet and dragging it into the grid puts it
+// where it's dropped. While anything is dragged, faint lines show the grid's cells.
+
+/** Cell sizes of the free-form grid in pixels, for finding the cell under a finger. */
+private data class SomethingGridMetrics(
+    val cellWidth: Int,
+    val columnGap: Int,
+    val rowHeight: Int,
+    val rowGap: Int,
+)
 
 private sealed interface SomethingPieceRef {
     data class Tile(val spec: TileSpec) : SomethingPieceRef
@@ -1848,6 +1914,15 @@ fun SomethingFreeFormEditGrid(
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var dragOrigin by remember { mutableStateOf(IntOffset.Zero) }
     var showAddSheet by remember { mutableStateOf(false) }
+    // A tile or slider held in the picker and dragged over the grid, its icon and the finger's
+    // position (root coordinates). The picker fades away while it's dragged.
+    var pickerDragged by remember { mutableStateOf<SomethingPieceRef?>(null) }
+    var pickerDragIcon by remember { mutableStateOf<(@Composable (Color) -> Unit)?>(null) }
+    var pickerPointer by remember { mutableStateOf(Offset.Zero) }
+    var sheetFaded by remember { mutableStateOf(false) }
+    var gridCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var gridMetrics by remember { mutableStateOf<SomethingGridMetrics?>(null) }
     val order = dragOrder ?: baseOrder
     val sizes = order.map { sizeOf(it) }
     val placements = somethingPlace(sizes, columns)
@@ -1890,18 +1965,97 @@ fun SomethingFreeFormEditGrid(
         }
     }
 
-    Box(modifier.fillMaxSize().sysuiResTag(EDIT_MODE_ROOT_TEST_TAG)) {
+    fun pickerStart(ref: SomethingPieceRef, icon: @Composable (Color) -> Unit, position: Offset) {
+        pickerDragged = ref
+        pickerDragIcon = icon
+        pickerPointer = position
+        sheetFaded = true
+        dragOrder = null
+    }
+
+    // Puts the dragged piece where the finger is: before the piece under it, or before the first
+    // piece placed after that cell (always worked out from the order without it, so it's stable).
+    fun pickerMove(position: Offset) {
+        pickerPointer = position
+        val ref = pickerDragged ?: return
+        val grid = gridCoordinates?.takeIf { it.isAttached } ?: return
+        val m = gridMetrics ?: return
+        val local = position - grid.positionInRoot()
+        if (local.x < 0f || local.x > grid.size.width || local.y < -m.rowGap) {
+            dragOrder = null
+            return
+        }
+        val column = (local.x / (m.cellWidth + m.columnGap)).toInt().coerceIn(0, columns - 1)
+        val row = (local.y / (m.rowHeight + m.rowGap)).toInt().coerceAtLeast(0)
+        val base = baseOrder.filter { it != ref }
+        val at =
+            somethingPlace(base.map { sizeOf(it) }, columns)
+                .indexOfFirst { p ->
+                    val covers =
+                        column in p.column until p.column + p.width &&
+                            row in p.row until p.row + p.height
+                    covers || p.row > row || (p.row == row && p.column >= column)
+                }
+                .let { if (it < 0) base.size else it }
+        val newOrder = base.toMutableList().apply { add(at, ref) }
+        if (newOrder != dragOrder) dragOrder = newOrder
+    }
+
+    fun pickerEnd(dropped: Boolean) {
+        val ref = pickerDragged
+        val newOrder = dragOrder
+        val placed = dropped && ref != null && newOrder != null && ref in newOrder
+        if (placed) {
+            commit(newOrder!!)
+            showAddSheet = false
+        } else {
+            // Not dropped on the grid: the picker comes back
+            sheetFaded = false
+        }
+        pickerDragged = null
+        pickerDragIcon = null
+        dragOrder = null
+    }
+
+    val onPickerStart by rememberUpdatedState(::pickerStart)
+    val onPickerMove by rememberUpdatedState(::pickerMove)
+    val onPickerEnd by rememberUpdatedState(::pickerEnd)
+    val pickerDragHandler = remember {
+        object : SomethingPickerDragHandler {
+            override fun onStart(
+                ref: SomethingPieceRef,
+                icon: @Composable (tint: Color) -> Unit,
+                position: Offset,
+            ) = onPickerStart(ref, icon, position)
+
+            override fun onMove(position: Offset) = onPickerMove(position)
+
+            override fun onEnd(dropped: Boolean) = onPickerEnd(dropped)
+        }
+    }
+    val anyDrag = dragged != null || pickerDragged != null
+    val gridLineColor = colorResource(R.color.somethingos_qs_edit_grid_line)
+
+    Box(
+        modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootCoordinates = it }
+            .sysuiResTag(EDIT_MODE_ROOT_TEST_TAG)
+    ) {
         Column(Modifier.fillMaxSize()) {
             SomethingEditTopBar(
                 addSheetShown = showAddSheet,
-                onAdd = { showAddSheet = !showAddSheet },
+                onAdd = {
+                    sheetFaded = false
+                    showAddSheet = !showAddSheet
+                },
                 onReset = { onEditAction(EditAction.ResetGrid) },
                 onSave = onStopEditing,
             )
             Column(
                 Modifier.fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState(), enabled = dragged == null)
+                    .verticalScroll(rememberScrollState(), enabled = !anyDrag)
             ) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     val density = LocalDensity.current
@@ -1909,6 +2063,10 @@ fun SomethingFreeFormEditGrid(
                     val rowGap = with(density) { rowSpacing.roundToPx() }
                     val rowHeight = with(density) { TileHeight.roundToPx() }
                     val cellWidth = ((constraints.maxWidth - columnGap * (columns - 1)) / columns)
+                    val metrics = SomethingGridMetrics(cellWidth, columnGap, rowHeight, rowGap)
+                    SideEffect { gridMetrics = metrics }
+                    val gridCornerRadius = with(density) { 24.dp.toPx() }
+                    val gridLineWidth = with(density) { 1.dp.toPx() }
                     fun pieceOrigin(p: SomethingPlacement) =
                         IntOffset(p.column * (cellWidth + columnGap), p.row * (rowHeight + rowGap))
                     fun pieceSizeOf(p: SomethingPlacement) =
@@ -1970,7 +2128,44 @@ fun SomethingFreeFormEditGrid(
                     val onEnd by rememberUpdatedState(::endDrag)
 
                     Box(
-                        Modifier.fillMaxWidth().height(with(density) { gridHeight.toDp() })
+                        Modifier.fillMaxWidth()
+                            .height(with(density) { gridHeight.toDp() })
+                            .onGloballyPositioned { gridCoordinates = it }
+                            .thenIf(anyDrag) {
+                                // NothingOS shows the cells while something is dragged: lines
+                                // halfway through the gaps and a rounded frame around the grid
+                                Modifier.drawBehind {
+                                    val halfColumnGap = columnGap / 2f
+                                    val halfRowGap = rowGap / 2f
+                                    val top = -halfRowGap
+                                    val bottom = gridHeight + halfRowGap
+                                    for (c in 1 until columns) {
+                                        val x = c * (cellWidth + columnGap) - halfColumnGap
+                                        drawLine(
+                                            gridLineColor,
+                                            Offset(x, top),
+                                            Offset(x, bottom),
+                                            gridLineWidth,
+                                        )
+                                    }
+                                    for (r in 1 until rows) {
+                                        val y = r * (rowHeight + rowGap) - halfRowGap
+                                        drawLine(
+                                            gridLineColor,
+                                            Offset(-halfColumnGap, y),
+                                            Offset(size.width + halfColumnGap, y),
+                                            gridLineWidth,
+                                        )
+                                    }
+                                    drawRoundRect(
+                                        color = gridLineColor,
+                                        topLeft = Offset(-halfColumnGap, top),
+                                        size = Size(size.width + columnGap, bottom - top),
+                                        cornerRadius = CornerRadius(gridCornerRadius),
+                                        style = Stroke(gridLineWidth),
+                                    )
+                                }
+                            }
                     ) {
                         order.forEachIndexed { index, ref ->
                             key(ref) {
@@ -2000,68 +2195,79 @@ fun SomethingFreeFormEditGrid(
                                         )
                                         .zIndex(if (isDragged) 1f else 0f)
                                 ) {
-                                    SomethingEditPieceContent(
-                                        ref = ref,
-                                        size = sizes[index],
-                                        liveTiles = liveTiles,
-                                        editTiles = editTilesBySpec,
-                                        sliders = sliders,
-                                    )
-                                    // Covers the piece, so sliders don't react while editing
-                                    Box(
-                                        Modifier.matchParentSize().pointerInput(ref) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = { onStart(ref) },
-                                                onDrag = { change, amount ->
-                                                    change.consume()
-                                                    onMove(amount)
-                                                },
-                                                onDragEnd = { onEnd() },
-                                                onDragCancel = { onEnd() },
-                                            )
-                                        }
-                                    )
-                                    if (!isDragged) {
-                                        val removable =
-                                            when (ref) {
-                                                is SomethingPieceRef.Tile ->
-                                                    editTilesBySpec[ref.spec]?.isRemovable == true
-                                                is SomethingPieceRef.Slider -> true
+                                    if (ref == pickerDragged) {
+                                        // Where the piece from the picker will go
+                                        Box(
+                                            Modifier.fillMaxSize()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(
+                                                    colorResource(R.color.somethingos_qs_tile)
+                                                )
+                                        )
+                                    } else {
+                                        SomethingEditPieceContent(
+                                            ref = ref,
+                                            size = sizes[index],
+                                            liveTiles = liveTiles,
+                                            editTiles = editTilesBySpec,
+                                            sliders = sliders,
+                                        )
+                                        // Covers the piece, so sliders don't react while editing
+                                        Box(
+                                            Modifier.matchParentSize().pointerInput(ref) {
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = { onStart(ref) },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        onMove(amount)
+                                                    },
+                                                    onDragEnd = { onEnd() },
+                                                    onDragCancel = { onEnd() },
+                                                )
                                             }
-                                        if (removable) {
-                                            SomethingEditBadge(
-                                                iconRes = R.drawable.somethingos_ic_qs_edit_remove,
-                                                contentDescription =
-                                                    stringResource(
-                                                        R.string.somethingos_qs_edit_remove
-                                                    ),
-                                                modifier =
-                                                    Modifier.align(Alignment.TopStart)
-                                                        .offset(x = (-6).dp, y = (-6).dp),
-                                            ) {
+                                        )
+                                        if (!isDragged) {
+                                            val removable =
                                                 when (ref) {
                                                     is SomethingPieceRef.Tile ->
-                                                        onEditAction(EditAction.RemoveTile(ref.spec))
-                                                    is SomethingPieceRef.Slider ->
-                                                        onSetSliderIndex(
-                                                            ref.slider,
-                                                            SomethingQsPiece.SLIDER_HIDDEN,
-                                                        )
+                                                        editTilesBySpec[ref.spec]?.isRemovable == true
+                                                    is SomethingPieceRef.Slider -> true
+                                                }
+                                            if (removable) {
+                                                SomethingEditBadge(
+                                                    iconRes = R.drawable.somethingos_ic_qs_edit_remove,
+                                                    contentDescription =
+                                                        stringResource(
+                                                            R.string.somethingos_qs_edit_remove
+                                                        ),
+                                                    modifier =
+                                                        Modifier.align(Alignment.TopStart)
+                                                            .offset(x = (-6).dp, y = (-6).dp),
+                                                ) {
+                                                    when (ref) {
+                                                        is SomethingPieceRef.Tile ->
+                                                            onEditAction(EditAction.RemoveTile(ref.spec))
+                                                        is SomethingPieceRef.Slider ->
+                                                            onSetSliderIndex(
+                                                                ref.slider,
+                                                                SomethingQsPiece.SLIDER_HIDDEN,
+                                                            )
+                                                    }
                                                 }
                                             }
-                                        }
-                                        if (ref is SomethingPieceRef.Tile) {
-                                            SomethingEditBadge(
-                                                iconRes = R.drawable.somethingos_ic_qs_edit_resize,
-                                                contentDescription =
-                                                    stringResource(
-                                                        R.string.somethingos_qs_edit_resize
-                                                    ),
-                                                modifier =
-                                                    Modifier.align(Alignment.BottomEnd)
-                                                        .offset(x = 6.dp, y = 6.dp),
-                                            ) {
-                                                cycleSize(ref.spec)
+                                            if (ref is SomethingPieceRef.Tile) {
+                                                SomethingEditBadge(
+                                                    iconRes = R.drawable.somethingos_ic_qs_edit_resize,
+                                                    contentDescription =
+                                                        stringResource(
+                                                            R.string.somethingos_qs_edit_resize
+                                                        ),
+                                                    modifier =
+                                                        Modifier.align(Alignment.BottomEnd)
+                                                            .offset(x = 6.dp, y = 6.dp),
+                                                ) {
+                                                    cycleSize(ref.spec)
+                                                }
                                             }
                                         }
                                     }
@@ -2074,20 +2280,46 @@ fun SomethingFreeFormEditGrid(
             }
         }
 
+        val sheetAlpha by
+            animateFloatAsState(if (sheetFaded) 0f else 1f, label = "QSEditPickerAlpha")
         androidx.compose.animation.AnimatedVisibility(
             visible = showAddSheet,
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            SomethingAddTilesSheet {
+            // Faded rather than removed while one of its items is dragged, so the drag goes on
+            SomethingAddTilesSheet(
+                modifier = Modifier.graphicsLayer { alpha = sheetAlpha },
+                onDismiss = { showAddSheet = false },
+            ) {
                 SomethingTilePicker(
                     availableTiles = allTiles.filter { !it.isCurrent },
                     hiddenSliders = hiddenSliders,
                     columns = columns,
                     onAddTile = { onEditAction(EditAction.AddTile(it)) }, // Add to the end
                     onAddSlider = { onSetSliderIndex(it, currentSpecs.size) },
+                    dragHandler = pickerDragHandler,
                 )
+            }
+        }
+
+        // The icon of the piece dragged from the picker follows the finger
+        val dragIcon = pickerDragIcon
+        if (pickerDragged != null && dragIcon != null) {
+            val iconBox = 56.dp
+            Box(
+                Modifier.offset {
+                        val origin = rootCoordinates?.takeIf { it.isAttached }?.positionInRoot()
+                        val half = iconBox.toPx() / 2f
+                        val p = pickerPointer - (origin ?: Offset.Zero)
+                        IntOffset((p.x - half).roundToInt(), (p.y - half).roundToInt())
+                    }
+                    .size(iconBox)
+                    .zIndex(2f),
+                contentAlignment = Alignment.Center,
+            ) {
+                dragIcon(colorResource(R.color.somethingos_qs_tile_label))
             }
         }
     }
