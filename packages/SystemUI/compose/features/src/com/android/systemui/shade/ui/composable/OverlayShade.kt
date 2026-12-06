@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -88,7 +89,8 @@ fun ContentScope.OverlayShade(
         }
 
     Box(modifier) {
-        OverlayScrim(showBackgroundColor = enableTransparency, onClicked = onScrimClicked)
+        // SomethingOS: always draw the (now solid) scrim, so the panel looks full screen
+        OverlayScrim(showBackgroundColor = true, onClicked = onScrimClicked)
 
         Box(
             modifier =
@@ -225,21 +227,19 @@ object OverlayShade {
     }
 
     object Colors {
+        // SomethingOS: NothingOS's Separate panels are a solid, full-screen page (black in
+        // dark mode), not a card over a blurred scrim. Scrim and panel share one opaque colour,
+        // so the card's edges vanish and Android's opening animation and gestures still work.
         val ScrimBackground: Color
             @Composable
             @ReadOnlyComposable
-            get() = Color(shadePanelScrimBehind(LocalContext.current))
+            get() = colorResource(R.color.somethingos_shade_background)
 
         @Composable
         @ReadOnlyComposable
+        @Suppress("UNUSED_PARAMETER")
         fun panelBackground(transparencyEnabled: Boolean): Color {
-            return Color(
-                shadePanel(
-                    context = LocalContext.current,
-                    blurSupported = transparencyEnabled,
-                    withScrim = false,
-                )
-            )
+            return colorResource(R.color.somethingos_shade_background)
         }
     }
 

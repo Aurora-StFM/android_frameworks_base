@@ -11,6 +11,9 @@
     <color name="somethingos_volume_icon">#ADADAD</color>
     <color name="somethingos_volume_on_panel">#E9E9E9</color>
 
+    <!-- Shade background (Separate panels), NothingOS style: solid, full screen -->
+    <color name="somethingos_shade_background">#000000</color>
+
     <!-- Quick Settings tiles, NothingOS style. Dark values measured from NothingOS;
          light values follow the Settings palette until measured. -->
     <color name="somethingos_qs_tile">#1B1B1B</color>

@@ -12,6 +12,9 @@
     <!-- Buttons on the panel (chevron, ringer) -->
     <color name="somethingos_volume_on_panel">#292929</color>
 
+    <!-- Shade background (Separate panels), NothingOS style: solid, full screen -->
+    <color name="somethingos_shade_background">#F1F1F1</color>
+
     <!-- Quick Settings tiles, NothingOS style. Dark values measured from NothingOS;
          light values follow the Settings palette until measured. -->
     <color name="somethingos_qs_tile">#FFFFFF</color>
