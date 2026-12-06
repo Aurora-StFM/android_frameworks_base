@@ -144,7 +144,11 @@ fun LargeTileContent(
         val focusBorderColor = MaterialTheme.colorScheme.secondary
         Box(
             modifier =
-                Modifier.size(CommonTileDefaults.ToggleTargetSize).thenIf(isDualTarget) {
+                Modifier.size(CommonTileDefaults.ToggleTargetSize)
+                    // SomethingOS: every wide tile has a round icon background (NothingOS)
+                    .clip(iconShape)
+                    .drawBehind { drawRect(animatedBackgroundColor) }
+                    .thenIf(isDualTarget) {
                     Modifier.borderOnFocus(color = focusBorderColor, iconShape.topEnd)
                         .clip(iconShape)
                         .drawBehind { drawRect(animatedBackgroundColor) }

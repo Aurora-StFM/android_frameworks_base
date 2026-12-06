@@ -99,6 +99,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.TileUiState
+import com.android.systemui.somethingos.SomethingTileColors
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toIconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.toUiState
@@ -586,6 +587,14 @@ private object TileDefaults {
     @Composable
     @ReadOnlyComposable
     fun getColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors {
+        // SomethingOS: NothingOS tile colours
+        return SomethingTileColors.forState(uiState.visualState, iconOnly)
+    }
+
+    @Composable
+    @ReadOnlyComposable
+    @Suppress("unused") // SomethingOS: Android's colours, kept to ease rebasing
+    fun androidColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors {
         return when (uiState.visualState) {
             STATE_ACTIVE -> {
                 if (uiState.handlesToggleClick && !iconOnly) {

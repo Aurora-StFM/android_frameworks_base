@@ -11,4 +11,17 @@
     <color name="somethingos_volume_icon">#747474</color>
     <!-- Buttons on the panel (chevron, ringer) -->
     <color name="somethingos_volume_on_panel">#292929</color>
+
+    <!-- Quick Settings tiles, NothingOS style. Dark values measured from NothingOS;
+         light values follow the Settings palette until measured. -->
+    <color name="somethingos_qs_tile">#FFFFFF</color>
+    <color name="somethingos_qs_tile_active">#1B1B1B</color>
+    <color name="somethingos_qs_tile_active_icon">#FFFFFF</color>
+    <color name="somethingos_qs_tile_label">#0E0E0E</color>
+    <color name="somethingos_qs_tile_secondary_label">#3A3A3A</color>
+    <color name="somethingos_qs_tile_icon">#303030</color>
+    <!-- Icon circle of an inactive wide tile -->
+    <color name="somethingos_qs_tile_icon_circle">#E4E4E4</color>
+    <color name="somethingos_qs_tile_unavailable">#F6F6F6</color>
+    <color name="somethingos_qs_tile_unavailable_icon">#B0B0B0</color>
 </resources>
