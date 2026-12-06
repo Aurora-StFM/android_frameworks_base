@@ -1615,7 +1615,18 @@ private fun SomethingAddTilesSheet(
     onDismiss: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    // Edit mode sits inside the panel's side padding; the sheet reaches past it to the panel's
+    // edges, so the edges of the tiles behind (and their badges) don't show at the sides.
+    val sidePadding = dimensionResource(R.dimen.overlay_qs_layout_horizontal_padding)
+    BoxWithConstraints(
+        modifier.fillMaxWidth().layout { measurable, constraints ->
+            val extra = sidePadding.roundToPx()
+            val width = constraints.maxWidth + 2 * extra
+            val placeable =
+                measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+        }
+    ) {
         val maxHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
         var heightFraction by remember { mutableStateOf(1f) }
         val animatedFraction by
