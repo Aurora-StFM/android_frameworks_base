@@ -414,7 +414,8 @@ fun ContentScope.OverlayShadeHeader(
                     if (showClock) {
                         Clock(
                             textColor = notificationsHighlight.foregroundColor,
-                            scale = if (somethingLargeClockOnly) SOMETHINGOS_CLOCK_SCALE else 1f,
+                            somethingTextSizeSp =
+                                SOMETHINGOS_CLOCK_TEXT_SIZE_SP.takeIf { somethingLargeClockOnly },
                         )
                     }
                     if (!somethingLargeClockOnly) {
@@ -502,8 +503,11 @@ fun QuickSettingsOverlayHeader(viewModel: ShadeHeaderViewModel, modifier: Modifi
     }
 }
 
-/** SomethingOS: how much larger than the status bar's the clock is in NothingOS's header. */
-private const val SOMETHINGOS_CLOCK_SCALE = 1.3f
+/**
+ * SomethingOS: the clock's text size in NothingOS's header. Set on the text itself rather than
+ * scaled, so the clock's space grows with it and it isn't cut off.
+ */
+private const val SOMETHINGOS_CLOCK_TEXT_SIZE_SP = 20f
 
 @Composable
 fun ContentScope.QuickSettingsOverlayPrivacyChip(
@@ -609,6 +613,8 @@ private fun ContentScope.Clock(
     onClick: (() -> Unit)? = null,
     scale: Float = 1f,
     textColor: Color? = null,
+    // SomethingOS: a larger text size for NothingOS's header
+    somethingTextSizeSp: Float? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
 
@@ -657,7 +663,12 @@ private fun ContentScope.Clock(
                             }
                         }
                 },
-                update = { view -> textColor?.let { view.setTextColor(it.toArgb()) } },
+                update = { view ->
+                    textColor?.let { view.setTextColor(it.toArgb()) }
+                    somethingTextSizeSp?.let {
+                        view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, it)
+                    }
+                },
                 modifier =
                     modifier
                         .wrapContentWidth(unbounded = true)

@@ -312,7 +312,17 @@ private fun CardCarouselContent(
         remember(behavior.isCarouselScrollFalseTouch) { mutableStateOf(false) }
     val isSwipingEnabled = behavior.isCarouselScrollingEnabled && !isFalseTouchDetected
 
-    val roundedCornerShape = remember { RoundedCornerShape(32.dp) }
+    // SomethingOS: the Quick Settings (compact) card has NothingOS's smaller corners
+    val roundedCornerShape =
+        remember(presentationStyle) {
+            RoundedCornerShape(
+                if (presentationStyle == MediaPresentationStyle.Compact) {
+                    SOMETHINGOS_MEDIA_CORNER_RADIUS
+                } else {
+                    32.dp
+                }
+            )
+        }
 
     Box(
         modifier =
@@ -911,7 +921,8 @@ private fun ContentScope.CompactCardForeground(
                 .clickable(onClick = { viewModel.onClick(expandable) })
                 .semantics { contentDescription = viewModel.contentDescription }
                 .background(colorResource(R.color.somethingos_qs_tile))
-                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 12.dp),
+                .heightIn(min = Media.COMPACT_HEIGHT)
+                .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 12.dp),
     ) {
         val artwork =
             remember(viewModel.background) {
@@ -963,9 +974,9 @@ private fun ContentScope.CompactCardForeground(
     }
 }
 
-private val SOMETHINGOS_MEDIA_CORNER_RADIUS = 24.dp
-private val SOMETHINGOS_MEDIA_ART_SIZE = 64.dp
-private val SOMETHINGOS_MEDIA_ART_CORNER_RADIUS = 14.dp
+private val SOMETHINGOS_MEDIA_CORNER_RADIUS = 22.dp
+private val SOMETHINGOS_MEDIA_ART_SIZE = 76.dp
+private val SOMETHINGOS_MEDIA_ART_CORNER_RADIUS = 12.dp
 
 /** Renders the background of a card, loading the artwork and showing an overlay on top of it. */
 @Composable
@@ -1979,7 +1990,7 @@ object Media {
     val DEBUG = Log.isLoggable(TAG, Log.DEBUG)
     val DEFAULT_HEIGHT = 176.dp
     val COMPRESSED_HEIGHT = 128.dp
-    val COMPACT_HEIGHT = 80.dp
+    val COMPACT_HEIGHT = 96.dp // SomethingOS: NothingOS's card is taller (was 80dp)
 }
 
 private fun MediaPresentationStyle.toScene(): SceneKey {
