@@ -205,13 +205,16 @@ open class ClockRegistry(
 
                     // SomethingOS: an id still held by an earlier, unloaded instance of the same
                     // plugin package is left over from that instance (its detach can race with
-                    // the next load), not a real conflict. Hand it to this instance; otherwise
+                    // the next load), not a real conflict. Its record can still point at the old
+                    // provider, so check whether that instance is actually loaded. Hand it to this instance; otherwise
                     // the plugin is unloaded here and reloaded in a loop, and none of its clocks
                     // can be used.
+                    val holder = info.manager
                     if (
-                        manager != info.manager &&
-                            info.provider == null &&
-                            info.manager?.packageName == manager.packageName
+                        manager != holder &&
+                            holder != null &&
+                            holder.packageName == manager.packageName &&
+                            (!holder.isLoaded || info.provider == null)
                     ) {
                         logger.w({ "Replacing stale registration of $str1 from $str2" }) {
                             str1 = id
