@@ -42,4 +42,10 @@
     <string name="somethingos_qs_feedback_vibrate">Vibrate mode On</string>
     <!-- Quick Settings: shown briefly under the toolbar after switching the ringer to silent -->
     <string name="somethingos_qs_feedback_silent">Mute mode On</string>
+    <!-- Quick Settings Bluetooth card: a paired device that isn't connected -->
+    <string name="somethingos_qs_bt_saved">Saved</string>
+    <!-- Quick Settings Bluetooth card: a connected device's battery level, e.g. "53% battery" -->
+    <string name="somethingos_qs_bt_battery"><xliff:g id="percentage" example="53">%1$d</xliff:g>%% battery</string>
+    <!-- Quick Settings Bluetooth card: a connected device whose battery level isn't known -->
+    <string name="somethingos_qs_bt_connected">Connected</string>
 </resources>

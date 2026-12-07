@@ -110,6 +110,9 @@ import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.TileUiState
 import com.android.systemui.somethingos.SomethingRingerSelector
 import com.android.systemui.somethingos.SomethingRingerTile
+import com.android.systemui.somethingos.LocalSomethingBluetoothCard
+import com.android.systemui.somethingos.SOMETHINGOS_BLUETOOTH_SPEC
+import com.android.systemui.somethingos.SomethingBluetoothCard
 import com.android.systemui.somethingos.SomethingTileFeedback
 import com.android.systemui.somethingos.SomethingTileColors
 import com.android.systemui.somethingos.SomethingTileSize
@@ -302,6 +305,18 @@ fun ContentScope.Tile(
                         }
                         .takeIf { !useLongClickToSettings || uiState.handlesSettingsClick }
 
+                // SomethingOS: the 2x2 Bluetooth card pages through devices; holding a device
+                // page opens that device's details instead of Bluetooth settings
+                val somethingBtCard =
+                    LocalSomethingBluetoothCard.current.takeIf {
+                        cardHeight != null && tile.spec.spec == SOMETHINGOS_BLUETOOTH_SPEC
+                    }
+                var btCardDeviceAddress by remember { mutableStateOf<String?>(null) }
+                val cardLongClick: (() -> Unit)? =
+                    btCardDeviceAddress
+                        ?.takeIf { somethingBtCard != null }
+                        ?.let { address -> { somethingBtCard!!.openDeviceDetails(address) } }
+
                 // Bounce the tile's container if it is toggleable and is not a large
                 // dual target tile. These don't toggle on main click.
                 val bounceContainer = uiState.isToggleable && (iconOnly || !isDualTarget)
@@ -339,7 +354,7 @@ fun ContentScope.Tile(
                             // SomethingOS: no toolbar chip (requestToggleTextFeedback); the
                             // feedback line under the toolbar (armFeedback above) replaces it.
                         },
-                    onLongClick = longClick,
+                    onLongClick = cardLongClick ?: longClick,
                     accessibilityUiState = uiState.accessibilityUiState,
                     iconOnly = iconOnly,
                     isDualTarget = isDualTarget,
@@ -347,7 +362,24 @@ fun ContentScope.Tile(
                     height = cardHeight ?: TileHeight,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
-                    if (cardHeight != null) {
+                    if (cardHeight != null && somethingBtCard != null) {
+                        val iconShape by TileDefaults.animateIconShapeAsState(uiState)
+                        SomethingBluetoothCard(
+                            repository = somethingBtCard,
+                            onDevicePage = { btCardDeviceAddress = it?.address },
+                            statusPage = {
+                                SomethingCardTileContent(
+                                    label = uiState.label,
+                                    secondaryLabel = uiState.secondaryLabel,
+                                    iconProvider = iconProvider,
+                                    colors = colors,
+                                    iconShape = iconShape,
+                                    isVisible = isVisible,
+                                    accessibilityUiState = uiState.accessibilityUiState,
+                                )
+                            },
+                        )
+                    } else if (cardHeight != null) {
                         // SomethingOS: 2x2 card
                         val iconShape by TileDefaults.animateIconShapeAsState(uiState)
                         SomethingCardTileContent(

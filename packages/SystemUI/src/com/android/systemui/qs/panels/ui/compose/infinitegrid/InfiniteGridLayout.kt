@@ -16,6 +16,9 @@
 
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
+import com.android.systemui.somethingos.SomethingBluetoothCardRepository
+import com.android.systemui.somethingos.LocalSomethingBluetoothCard
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
@@ -78,6 +81,8 @@ constructor(
     private val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     // SomethingOS: card sizes and slider positions
     private val somethingQsLayoutRepository: SomethingQsLayoutRepository,
+    // SomethingOS: devices for the 2x2 Bluetooth card
+    private val somethingBluetoothCardRepository: SomethingBluetoothCardRepository,
 ) : PaginatableGridLayout {
 
     @Composable
@@ -181,38 +186,42 @@ constructor(
                 }
             val placements = somethingPlace(sizes, columns)
             val tileHeight = CommonTileDefaults.TileHeight
-            SomethingQsGrid(
-                placements = placements,
-                columns = columns,
-                columnSpacing = columnSpacing,
-                rowSpacing = rowSpacing,
-                // SomethingOS: square cells (rowHeight = column width), so small tiles are circles
-                modifier = modifier,
+            CompositionLocalProvider(
+                LocalSomethingBluetoothCard provides somethingBluetoothCardRepository
             ) {
-                pieces.forEachIndexed { i, piece ->
-                    val placement = placements[i]
-                    key(piece.gridKey(sizedTiles)) {
-                        Box(propagateMinConstraints = true) {
-                            when (piece) {
-                                is SomethingQsPiece.Tile ->
-                                    GridTile(
-                                        tileIndex = piece.index,
-                                        tileColumn = placement.column,
-                                        first = placement.column == 0,
-                                        last = placement.column + placement.width == columns,
-                                        cardHeight =
-                                            if (sizes[i] == SomethingTileSize.Card) {
-                                                tileHeight * 2 + rowSpacing
-                                            } else {
-                                                null
-                                            },
-                                    )
-                                is SomethingQsPiece.Slider ->
-                                    if (piece.slider == SomethingQsPiece.MEDIA_VOLUME) {
-                                        somethingSliders.mediaVolume(Modifier.fillMaxSize())
-                                    } else {
-                                        somethingSliders.brightness(Modifier.fillMaxSize())
-                                    }
+                SomethingQsGrid(
+                    placements = placements,
+                    columns = columns,
+                    columnSpacing = columnSpacing,
+                    rowSpacing = rowSpacing,
+                    // SomethingOS: square cells (rowHeight = column width), so small tiles are circles
+                    modifier = modifier,
+                ) {
+                    pieces.forEachIndexed { i, piece ->
+                        val placement = placements[i]
+                        key(piece.gridKey(sizedTiles)) {
+                            Box(propagateMinConstraints = true) {
+                                when (piece) {
+                                    is SomethingQsPiece.Tile ->
+                                        GridTile(
+                                            tileIndex = piece.index,
+                                            tileColumn = placement.column,
+                                            first = placement.column == 0,
+                                            last = placement.column + placement.width == columns,
+                                            cardHeight =
+                                                if (sizes[i] == SomethingTileSize.Card) {
+                                                    tileHeight * 2 + rowSpacing
+                                                } else {
+                                                    null
+                                                },
+                                        )
+                                    is SomethingQsPiece.Slider ->
+                                        if (piece.slider == SomethingQsPiece.MEDIA_VOLUME) {
+                                            somethingSliders.mediaVolume(Modifier.fillMaxSize())
+                                        } else {
+                                            somethingSliders.brightness(Modifier.fillMaxSize())
+                                        }
+                                }
                             }
                         }
                     }
