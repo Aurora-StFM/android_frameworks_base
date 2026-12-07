@@ -223,12 +223,14 @@ constructor(
                 header = {
                     if (contentViewModel.showHeader) {
                         val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
+                        // SomethingOS: NothingOS's header: no chips, a larger clock on its own
                         OverlayShadeHeader(
                             viewModel = headerViewModel,
-                            notificationsHighlight = headerViewModel.inactiveChipHighlight,
-                            quickSettingsHighlight = ChipHighlightModel.Strong,
+                            notificationsHighlight = ChipHighlightModel.Transparent,
+                            quickSettingsHighlight = ChipHighlightModel.Transparent,
                             showClock = true,
                             modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
+                            somethingLargeClockOnly = true,
                         )
                     }
                 },

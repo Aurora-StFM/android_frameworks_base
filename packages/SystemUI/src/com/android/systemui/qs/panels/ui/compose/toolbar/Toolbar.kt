@@ -16,6 +16,12 @@
 
 package com.android.systemui.qs.panels.ui.compose.toolbar
 
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
@@ -144,7 +150,10 @@ private fun SharedTransitionScope.StandardToolbarLayout(
     isFullyVisible: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier) {
+    // SomethingOS: NothingOS's order: edit (an outlined pill), "N apps are active", then
+    // security info and settings; power follows outside this row. Tile feedback is shown under
+    // the toolbar (SomethingTileFeedbackLine) instead of Android's chip here.
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         // User switcher button
         IconButton(
             model = viewModel.userSwitcherViewModel,
@@ -158,11 +167,12 @@ private fun SharedTransitionScope.StandardToolbarLayout(
             rememberViewModel("Toolbar") { viewModel.editModeButtonViewModelFactory.create() }
         EditModeButton(editModeButtonViewModel, isVisible = isFullyVisible())
 
-        // Settings button
-        IconButton(
-            model = viewModel.settingsButtonViewModel,
-            modifier = Modifier.sysuiResTag("settings_button_container"),
-        )
+        Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            SomethingActiveAppsPill(
+                count = viewModel.somethingActiveAppsCount,
+                onClick = viewModel::onSomethingActiveAppsClicked,
+            )
+        }
 
         // Security info button
         SecurityInfo(
@@ -175,13 +185,65 @@ private fun SharedTransitionScope.StandardToolbarLayout(
                 ),
         )
 
-        // Text feedback chip / build number
-        ToolbarTextFeedback(
-            viewModelFactory = viewModel.textFeedbackContentViewModelFactory,
-            modifier = Modifier.weight(1f).align(Alignment.CenterVertically),
+        // Settings button
+        IconButton(
+            model = viewModel.settingsButtonViewModel,
+            modifier = Modifier.sysuiResTag("settings_button_container"),
         )
     }
 }
+
+/**
+ * SomethingOS: NothingOS's "N apps are active" pill: an info icon, the count and a chevron on a
+ * grey pill. Tapping it lists the apps running in the background. Nothing shows without any.
+ */
+@Composable
+private fun SomethingActiveAppsPill(
+    count: Int,
+    onClick: (com.android.systemui.animation.Expandable) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (count <= 0) return
+    val textColor = colorResource(R.color.somethingos_qs_tile_label)
+    val iconColor = colorResource(R.color.somethingos_qs_tile_secondary_label)
+    Expandable(
+        color = colorResource(R.color.somethingos_qs_tile_icon_circle),
+        shape = CircleShape,
+        onClick = onClick,
+        modifier = modifier.height(SOMETHINGOS_PILL_HEIGHT),
+        useModifierBasedImplementation = true,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxHeight().padding(start = 8.dp, end = 10.dp),
+        ) {
+            androidx.compose.material3.Icon(
+                painter = painterResource(R.drawable.somethingos_ic_qs_info),
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = pluralStringResource(R.plurals.somethingos_qs_active_apps, count, count),
+                color = textColor,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            androidx.compose.material3.Icon(
+                painter = painterResource(R.drawable.somethingos_ic_qs_chevron),
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** SomethingOS: height of the toolbar pills (edit, active apps). */
+internal val SOMETHINGOS_PILL_HEIGHT = 40.dp
 
 /** A button with an icon. */
 @Composable

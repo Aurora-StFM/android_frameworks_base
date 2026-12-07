@@ -16,6 +16,8 @@
 
 package com.android.systemui.qs.panels.ui.compose.toolbar
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -151,6 +153,13 @@ fun EditModeButton(
                 shape = RoundedCornerShape(CornerSize(28.dp)),
                 modifier =
                     Modifier.sysuiResTag("qs_edit_mode_button")
+                        // SomethingOS: NothingOS's edit button is an outlined pill
+                        .size(width = 60.dp, height = SOMETHINGOS_PILL_HEIGHT)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            shape = RoundedCornerShape(CornerSize(28.dp)),
+                        )
                         .borderOnFocus(
                             color = MaterialTheme.colorScheme.secondary,
                             cornerSize = CornerSize(24.dp),

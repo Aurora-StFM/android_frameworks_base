@@ -125,6 +125,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -891,33 +892,56 @@ private fun ContentScope.CardForegroundContent(
  * Renders a simplified version of [CardForeground] that puts everything on a single row and doesn't
  * support the guts.
  */
+// SomethingOS: NothingOS's media card in Quick Settings: a rounded card in the tile colour with
+// the artwork on the left, the title and artist, then the output switcher and a plain play/pause
+// icon (no next button, no button background).
 @Composable
 private fun ContentScope.CompactCardForeground(
     expandable: Expandable,
     viewModel: MediaCardViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val labelColor = colorResource(R.color.somethingos_qs_tile_label)
     Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
+                .clip(RoundedCornerShape(SOMETHINGOS_MEDIA_CORNER_RADIUS))
                 .clickable(onClick = { viewModel.onClick(expandable) })
                 .semantics { contentDescription = viewModel.contentDescription }
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(16.dp),
+                .background(colorResource(R.color.somethingos_qs_tile))
+                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 12.dp),
     ) {
-        Icon(
-            icon = viewModel.icon,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(24.dp),
-        )
+        val artwork =
+            remember(viewModel.background) {
+                (viewModel.background as? Icon.Loaded)?.asImageBitmap()
+            }
+        Box(
+            modifier =
+                Modifier.size(SOMETHINGOS_MEDIA_ART_SIZE)
+                    .clip(RoundedCornerShape(SOMETHINGOS_MEDIA_ART_CORNER_RADIUS))
+                    .background(colorResource(R.color.somethingos_qs_tile_icon_circle)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                // No artwork: the app's icon
+                Icon(icon = viewModel.icon, tint = labelColor, modifier = Modifier.size(28.dp))
+            }
+        }
 
         Metadata(
             title = viewModel.title,
             subtitle = viewModel.subtitle,
             isExplicit = viewModel.isExplicit,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = labelColor,
             modifier = Modifier.weight(1f),
         )
 
@@ -925,29 +949,23 @@ private fun ContentScope.CompactCardForeground(
             viewModel = viewModel.outputSwitcherChipButton,
             resId = MediaRes.OUTPUT_CHIP,
             element = Media.Elements.OutputSwitcherButton,
-            iconColor = MaterialTheme.colorScheme.onSurface,
+            iconColor = labelColor,
         )
-
-        val rightAction = viewModel.navigation.right
-        if (rightAction !is MediaSecondaryActionViewModel.None) {
-            SecondaryAction(
-                viewModel = rightAction,
-                resId = MediaRes.NEXT_BTN,
-                element = Media.Elements.NextButton,
-                iconColor = MaterialTheme.colorScheme.onSurface,
-            )
-        }
 
         AnimatedVisibility(visible = viewModel.playPauseAction != null) {
             PlayPauseAction(
                 viewModel = viewModel.playPauseAction,
-                buttonColor = MaterialTheme.colorScheme.primaryContainer,
-                iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                buttonCornerRadius = { isPlaying -> if (isPlaying) 16.dp else 24.dp },
+                buttonColor = Color.Transparent,
+                iconColor = labelColor,
+                buttonCornerRadius = { 24.dp },
             )
         }
     }
 }
+
+private val SOMETHINGOS_MEDIA_CORNER_RADIUS = 24.dp
+private val SOMETHINGOS_MEDIA_ART_SIZE = 64.dp
+private val SOMETHINGOS_MEDIA_ART_CORNER_RADIUS = 14.dp
 
 /** Renders the background of a card, loading the artwork and showing an overlay on top of it. */
 @Composable

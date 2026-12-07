@@ -376,6 +376,9 @@ fun ContentScope.OverlayShadeHeader(
     quickSettingsHighlight: ChipHighlightModel,
     showClock: Boolean,
     modifier: Modifier = Modifier,
+    // SomethingOS: NothingOS's header has a larger clock on its own; the date goes on the line
+    // below (QuickSettingsOverlayHeader)
+    somethingLargeClockOnly: Boolean = false,
 ) {
     val horizontalPadding =
         maxOf(
@@ -409,13 +412,18 @@ fun ContentScope.OverlayShadeHeader(
                         ),
                 ) {
                     if (showClock) {
-                        Clock(textColor = notificationsHighlight.foregroundColor)
+                        Clock(
+                            textColor = notificationsHighlight.foregroundColor,
+                            scale = if (somethingLargeClockOnly) SOMETHINGOS_CLOCK_SCALE else 1f,
+                        )
                     }
-                    VariableDayDate(
-                        longerDateText = viewModel.longerDateText,
-                        shorterDateText = viewModel.shorterDateText,
-                        textColor = notificationsHighlight.foregroundColor,
-                    )
+                    if (!somethingLargeClockOnly) {
+                        VariableDayDate(
+                            longerDateText = viewModel.longerDateText,
+                            shorterDateText = viewModel.shorterDateText,
+                            textColor = notificationsHighlight.foregroundColor,
+                        )
+                    }
                 }
             }
         },
@@ -476,15 +484,26 @@ fun ContentScope.OverlayShadeHeader(
 /** The header that appears at the top of the Quick Settings shade overlay. */
 @Composable
 fun QuickSettingsOverlayHeader(viewModel: ShadeHeaderViewModel, modifier: Modifier = Modifier) {
+    // SomethingOS: NothingOS's second header line: the date under the clock on the left, the
+    // carrier (with its signal) under the status icons on the right. The battery level is
+    // already in the line above.
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth(),
     ) {
+        VariableDayDate(
+            longerDateText = viewModel.longerDateText,
+            shorterDateText = viewModel.shorterDateText,
+            textColor = ShadeHeader.Colors.textColor,
+            modifier = Modifier.weight(1f, fill = false),
+        )
         ShadeCarrierGroup(viewModel = viewModel)
-        BatteryInfo(viewModel = viewModel, showIcon = false, useExpandedFormat = true)
     }
 }
+
+/** SomethingOS: how much larger than the status bar's the clock is in NothingOS's header. */
+private const val SOMETHINGOS_CLOCK_SCALE = 1.3f
 
 @Composable
 fun ContentScope.QuickSettingsOverlayPrivacyChip(

@@ -113,6 +113,15 @@ constructor(
     var securityInfoViewModel: FooterActionsSecurityButtonViewModel? by mutableStateOf(null)
         private set
 
+    /** SomethingOS: apps running in the background, for NothingOS's "N apps are active" pill. */
+    val somethingActiveAppsCount: Int by
+        footerActionsInteractor.foregroundServicesCount.hydratedStateOf(initialValue = 0)
+
+    /** SomethingOS: the "N apps are active" pill lists the apps, as Android's footer button did. */
+    fun onSomethingActiveAppsClicked(expandable: Expandable) {
+        footerActionsInteractor.showForegroundServicesDialog(expandable)
+    }
+
     /**
      * Whether the security info text should be shown. When this is `true`, only the icon should be
      * shown.
