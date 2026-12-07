@@ -160,8 +160,10 @@ private fun QuickSettingsPanelLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = modifier,
         ) {
-            brightness()
+            // SomethingOS: NothingOS's Combined panel has the tiles first, then the brightness
+            // bar, then media
             tiles()
+            brightness()
             media()
         }
     }

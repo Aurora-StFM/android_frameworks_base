@@ -156,9 +156,11 @@ constructor(
             }
         }
 
-        if (somethingSliders != null && columns >= 4) {
+        if (columns >= 4) {
             // SomethingOS: NothingOS's free-form grid (see SomethingQsLayout): 1x1, 2x1 and 2x2
             // tiles and the two 1x2 sliders, each in the first free space it fits, in order.
+            // Without sliders (Combined panels, where brightness is a bar under the tiles) the
+            // same layout without them.
             val layout by somethingQsLayoutRepository.layout.collectAsStateWithLifecycle()
             val tileSizes =
                 sizedTiles.map {
@@ -172,9 +174,12 @@ constructor(
             val pieces =
                 somethingPieces(
                     tileCount = sizedTiles.size,
-                    volumeIndex = layout.volumeIndex.orDefaultSliderIndex(defaultSliderIndex),
+                    volumeIndex =
+                        if (somethingSliders == null) SomethingQsPiece.SLIDER_HIDDEN
+                        else layout.volumeIndex.orDefaultSliderIndex(defaultSliderIndex),
                     brightnessIndex =
-                        layout.brightnessIndex.orDefaultSliderIndex(defaultSliderIndex),
+                        if (somethingSliders == null) SomethingQsPiece.SLIDER_HIDDEN
+                        else layout.brightnessIndex.orDefaultSliderIndex(defaultSliderIndex),
                     brightnessFirst = layout.brightnessFirst,
                 )
             val sizes =
@@ -217,9 +222,13 @@ constructor(
                                         )
                                     is SomethingQsPiece.Slider ->
                                         if (piece.slider == SomethingQsPiece.MEDIA_VOLUME) {
-                                            somethingSliders.mediaVolume(Modifier.fillMaxSize())
+                                            somethingSliders?.mediaVolume?.invoke(
+                                                Modifier.fillMaxSize()
+                                            )
                                         } else {
-                                            somethingSliders.brightness(Modifier.fillMaxSize())
+                                            somethingSliders?.brightness?.invoke(
+                                                Modifier.fillMaxSize()
+                                            )
                                         }
                                 }
                             }
