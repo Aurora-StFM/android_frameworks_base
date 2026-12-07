@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -458,7 +460,11 @@ fun TileContainer(
     Box(
         modifier =
             modifier
-                .height(height)
+                // SomethingOS: at least [height], and as tall as the cell when the grid gives it
+                // more (the free-form grid's cells are square), so the pressed highlight and
+                // centred icons cover the whole tile
+                .heightIn(min = height)
+                .fillMaxHeight()
                 .fillMaxWidth()
                 .tileCombinedClickable(
                     onClick = onClick ?: {},
