@@ -16,6 +16,10 @@
 
 package com.android.systemui.qs.ui.composable
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.android.systemui.somethingos.BrightnessSlider as SomethingBrightnessSlider
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,14 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.dimensionResource
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.gesture.gesturesDisabled
 import com.android.compose.modifiers.thenIf
-import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
-import com.android.systemui.brightness.ui.compose.ContainerColors
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
@@ -66,18 +67,19 @@ fun ContentScope.QuickSettingsContent(
                             .collect { isBrightnessSliderInteractable = it >= .5f }
                     }
                     Element(modifier = Modifier, key = Elements.BrightnessSlider) {
-                        BrightnessSliderContainer(
+                        // SomethingOS: NothingOS's brightness bar: the tall slider on its side
+                        // (white fill from the left, the sun at the left end, tap it for auto)
+                        // instead of Android's slider with buttons beside it
+                        SomethingBrightnessSlider(
                             viewModel.brightnessSliderViewModel,
-                            containerColors =
-                                ContainerColors(
-                                    Color.Transparent,
-                                    ContainerColors.defaultContainerColor,
-                                ),
+                            horizontal = true,
                             modifier =
                                 Modifier.padding(
                                         vertical =
                                             dimensionResource(id = R.dimen.qs_brightness_margin_top)
                                     )
+                                    .fillMaxWidth()
+                                    .height(SOMETHINGOS_BRIGHTNESS_BAR_HEIGHT)
                                     .thenIf(!isBrightnessSliderInteractable) {
                                         Modifier.gesturesDisabled()
                                     },
@@ -130,6 +132,9 @@ fun ContentScope.QuickSettingsContent(
                 .sysuiResTag("quick_settings_panel"),
     )
 }
+
+/** SomethingOS: height of the brightness bar in Combined panels. */
+private val SOMETHINGOS_BRIGHTNESS_BAR_HEIGHT = 52.dp
 
 @Composable
 private fun QuickSettingsPanelLayout(

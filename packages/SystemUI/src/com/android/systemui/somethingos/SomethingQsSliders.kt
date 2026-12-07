@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -80,6 +81,9 @@ class SomethingQsSliderContent(
 private val ICON_BOTTOM = 36.dp
 private val ICON_SIZE = 24.dp
 
+/** Centre of the icon from the left end of a horizontal slider. */
+private val HORIZONTAL_ICON_START = 30.dp
+
 /** The sliders for Quick Settings, with [extraModifier] added to each (gesture exclusion). */
 fun somethingQsSliderContent(
     brightnessViewModel: BrightnessSliderViewModel,
@@ -147,7 +151,12 @@ fun MediaVolumeSlider(modifier: Modifier) {
 }
 
 @Composable
-fun BrightnessSlider(viewModel: BrightnessSliderViewModel, modifier: Modifier) {
+fun BrightnessSlider(
+    viewModel: BrightnessSliderViewModel,
+    modifier: Modifier,
+    // The bar under the tiles in Combined panels (NothingOS): filling from the left
+    horizontal: Boolean = false,
+) {
     val scope = rememberCoroutineScope()
     val restriction by
         viewModel.policyRestriction.collectAsStateWithLifecycle(
@@ -190,13 +199,15 @@ fun BrightnessSlider(viewModel: BrightnessSliderViewModel, modifier: Modifier) {
             }
         },
         modifier = modifier,
+        horizontal = horizontal,
     )
 }
 
 /**
  * A tall, fully rounded slider: dark track, white fill rising from the bottom (flat top,
  * clipped by the rounded shape) and the icon near the bottom, dark when the fill covers it.
- * Drag up and down or tap to set it.
+ * Drag up and down or tap to set it. With [horizontal] it lies on its side: the fill grows from
+ * the left, the icon sits near the left end, and it's dragged sideways.
  *
  * @param steps number of steps to snap to (0 for continuous)
  * @param onChange new fraction (0..1), and whether the gesture finished
@@ -211,6 +222,7 @@ private fun TallSlider(
     modifier: Modifier,
     iconBadge: String? = null,
     onIconTap: (() -> Unit)? = null,
+    horizontal: Boolean = false,
 ) {
     val track = colorResource(R.color.somethingos_qs_tile)
     val fill = colorResource(R.color.somethingos_qs_tile_active)
@@ -219,7 +231,11 @@ private fun TallSlider(
     val currentOnChange by rememberUpdatedState(onChange)
     val currentOnIconTap by rememberUpdatedState(onIconTap)
     val iconTapZone = with(LocalDensity.current) { (ICON_BOTTOM * 2).toPx() }
+    // Length along the slider (height, or width when horizontal)
     var height by remember { mutableFloatStateOf(1f) }
+
+    // Position along the slider: from the bottom, or from the left when horizontal
+    fun along(offset: Offset): Float = if (horizontal) height - offset.x else offset.y
 
     fun fractionAt(y: Float): Float {
         val raw = (1f - y / height).coerceIn(0f, 1f)
@@ -231,7 +247,9 @@ private fun TallSlider(
         modifier =
             modifier
                 .clip(RoundedCornerShape(percent = 50))
-                .onSizeChanged { height = it.height.toFloat() }
+                .onSizeChanged {
+                    height = (if (horizontal) it.width else it.height).toFloat()
+                }
                 .semantics {
                     this.contentDescription = contentDescription
                     progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f, steps)
@@ -240,50 +258,71 @@ private fun TallSlider(
                         true
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(horizontal) {
                     detectTapGestures { offset ->
                         val iconTap = currentOnIconTap
-                        if (iconTap != null && offset.y >= height - iconTapZone) {
+                        if (iconTap != null && along(offset) >= height - iconTapZone) {
                             iconTap()
                         } else {
-                            currentOnChange(fractionAt(offset.y), true)
+                            currentOnChange(fractionAt(along(offset)), true)
                         }
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(horizontal) {
                     var last = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { offset ->
-                            last = fractionAt(offset.y)
-                            currentOnChange(last, false)
-                        },
-                        onDragEnd = { currentOnChange(last, true) },
-                        onDragCancel = { currentOnChange(last, true) },
-                        onVerticalDrag = { change, _ ->
-                            change.consume()
-                            last = fractionAt(change.position.y)
-                            currentOnChange(last, false)
-                        },
-                    )
+                    val onStart = { offset: Offset ->
+                        last = fractionAt(along(offset))
+                        currentOnChange(last, false)
+                    }
+                    val onMove = { change: androidx.compose.ui.input.pointer.PointerInputChange ->
+                        change.consume()
+                        last = fractionAt(along(change.position))
+                        currentOnChange(last, false)
+                    }
+                    if (horizontal) {
+                        detectHorizontalDragGestures(
+                            onDragStart = onStart,
+                            onDragEnd = { currentOnChange(last, true) },
+                            onDragCancel = { currentOnChange(last, true) },
+                            onHorizontalDrag = { change, _ -> onMove(change) },
+                        )
+                    } else {
+                        detectVerticalDragGestures(
+                            onDragStart = onStart,
+                            onDragEnd = { currentOnChange(last, true) },
+                            onDragCancel = { currentOnChange(last, true) },
+                            onVerticalDrag = { change, _ -> onMove(change) },
+                        )
+                    }
                 }
     ) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(track)
-            val fillTop = size.height * (1f - shown)
-            drawRect(
-                fill,
-                topLeft = Offset(0f, fillTop),
-                size = Size(size.width, size.height - fillTop),
-            )
+            if (horizontal) {
+                drawRect(fill, size = Size(size.width * shown, size.height))
+            } else {
+                val fillTop = size.height * (1f - shown)
+                drawRect(
+                    fill,
+                    topLeft = Offset(0f, fillTop),
+                    size = Size(size.width, size.height - fillTop),
+                )
+            }
         }
         // The icon turns dark once the fill reaches its middle.
-        val iconCentre = with(LocalDensity.current) { ICON_BOTTOM.toPx() }
+        val iconCentre =
+            with(LocalDensity.current) {
+                (if (horizontal) HORIZONTAL_ICON_START else ICON_BOTTOM).toPx()
+            }
         val iconCovered = height > 1f && shown * height >= iconCentre
         val iconTint = if (iconCovered) iconOnFill else iconOnTrack
         Box(
             modifier =
-                Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = ICON_BOTTOM - ICON_SIZE / 2)
+                Modifier.align(if (horizontal) Alignment.CenterStart else Alignment.BottomCenter)
+                    .padding(
+                        start = if (horizontal) HORIZONTAL_ICON_START - ICON_SIZE / 2 else 0.dp,
+                        bottom = if (horizontal) 0.dp else ICON_BOTTOM - ICON_SIZE / 2,
+                    )
                     .size(ICON_SIZE)
         ) {
             Icon(
