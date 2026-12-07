@@ -109,6 +109,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.AccessibilityUiState
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.TileUiState
+import com.android.systemui.somethingos.LocalSomethingTileFillsCell
 import com.android.systemui.somethingos.SomethingRingerSelector
 import com.android.systemui.somethingos.SomethingRingerTile
 import com.android.systemui.somethingos.LocalSomethingBluetoothCard
@@ -502,11 +503,17 @@ fun TileContainer(
     Box(
         modifier =
             modifier
-                // SomethingOS: at least [height], and as tall as the cell when the grid gives it
-                // more (the free-form grid's cells are square), so the pressed highlight and
-                // centred icons cover the whole tile
-                .heightIn(min = height)
-                .fillMaxHeight()
+                // SomethingOS: in the free-form grid (square cells) as tall as the cell, so the
+                // pressed highlight and centred icons cover the whole tile. Elsewhere (the
+                // collapsed Combined panel) Android's fixed height: filling there would take all
+                // the height the panel offers.
+                .then(
+                    if (LocalSomethingTileFillsCell.current) {
+                        Modifier.heightIn(min = height).fillMaxHeight()
+                    } else {
+                        Modifier.height(height)
+                    }
+                )
                 .fillMaxWidth()
                 .tileCombinedClickable(
                     onClick = onClick ?: {},

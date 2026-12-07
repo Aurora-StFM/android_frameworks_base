@@ -5,11 +5,19 @@
 
 package com.android.systemui.somethingos
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+
+/**
+ * Whether tiles fill the cell they're given (true inside [SomethingQsGrid]) rather than taking
+ * Android's fixed tile height.
+ */
+val LocalSomethingTileFillsCell = compositionLocalOf { false }
 
 /**
  * Lays out Quick Settings pieces at their [placements] (one child per placement, in order):
@@ -27,7 +35,10 @@ fun SomethingQsGrid(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Layout(content = content, modifier = modifier) { measurables, constraints ->
+    Layout(
+        content = { CompositionLocalProvider(LocalSomethingTileFillsCell provides true, content) },
+        modifier = modifier,
+    ) { measurables, constraints ->
         val columnGap = columnSpacing.roundToPx()
         val rowGap = rowSpacing.roundToPx()
         val width = constraints.maxWidth
