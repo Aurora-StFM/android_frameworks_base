@@ -197,11 +197,29 @@ open class ClockRegistry(
                 var isClockListChanged = false
                 for (clock in plugin.getClocks()) {
                     val id = clock.clockId
-                    val info =
+                    var info =
                         availableClocks.concurrentGetOrPut(id, ClockInfo(clock, plugin, manager)) {
                             isClockListChanged = true
                             onConnected(it)
                         }
+
+                    // SomethingOS: an id still held by an earlier, unloaded instance of the same
+                    // plugin package is left over from that instance (its detach can race with
+                    // the next load), not a real conflict. Hand it to this instance; otherwise
+                    // the plugin is unloaded here and reloaded in a loop, and none of its clocks
+                    // can be used.
+                    if (
+                        manager != info.manager &&
+                            info.provider == null &&
+                            info.manager?.packageName == manager.packageName
+                    ) {
+                        logger.w({ "Replacing stale registration of $str1 from $str2" }) {
+                            str1 = id
+                            str2 = info.manager?.toString()
+                        }
+                        info = ClockInfo(clock, plugin, manager)
+                        availableClocks[id] = info
+                    }
 
                     if (manager != info.manager) {
                         logger.e({
