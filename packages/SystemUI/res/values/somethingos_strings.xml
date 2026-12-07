@@ -48,4 +48,8 @@
     <string name="somethingos_qs_bt_battery"><xliff:g id="percentage" example="53">%1$d</xliff:g>%% battery</string>
     <!-- Quick Settings Bluetooth card: a connected device whose battery level isn't known -->
     <string name="somethingos_qs_bt_connected">Connected</string>
+    <!-- Quick Settings Bluetooth card, status page: Bluetooth is on -->
+    <string name="somethingos_qs_bt_on">On</string>
+    <!-- Quick Settings Bluetooth card, status page: Bluetooth is off -->
+    <string name="somethingos_qs_bt_off">Off</string>
 </resources>

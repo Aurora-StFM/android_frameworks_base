@@ -368,9 +368,18 @@ fun ContentScope.Tile(
                             repository = somethingBtCard,
                             onDevicePage = { btCardDeviceAddress = it?.address },
                             statusPage = {
+                                // Bluetooth's own status ("Bluetooth / On"), not the connected
+                                // device the tile normally names: devices have their own pages
                                 SomethingCardTileContent(
-                                    label = uiState.label,
-                                    secondaryLabel = uiState.secondaryLabel,
+                                    label = stringResource(R.string.quick_settings_bluetooth_label),
+                                    secondaryLabel =
+                                        stringResource(
+                                            if (uiState.visualState == STATE_ACTIVE) {
+                                                R.string.somethingos_qs_bt_on
+                                            } else {
+                                                R.string.somethingos_qs_bt_off
+                                            }
+                                        ),
                                     iconProvider = iconProvider,
                                     colors = colors,
                                     iconShape = iconShape,
