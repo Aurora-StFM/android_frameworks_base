@@ -20,6 +20,7 @@ import android.annotation.ColorInt;
 import android.annotation.Nullable;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
@@ -43,6 +44,9 @@ import java.util.Locale;
  */
 @RemoteViews.RemoteView
 public class NotificationExpandButton extends FrameLayout {
+
+    /** SomethingOS: draw the expand button without its pill (NothingOS). */
+    private static final boolean SOMETHINGOS_PLAIN_EXPAND_BUTTON = true;
 
     private Drawable mPillDrawable;
     private TextView mNumberView;
@@ -184,6 +188,16 @@ public class NotificationExpandButton extends FrameLayout {
     }
 
     private void updateColors() {
+        // SomethingOS: NothingOS shows the chevron (and the count of a group) without a pill
+        // behind it, in the notification's text colour.
+        if (SOMETHINGOS_PLAIN_EXPAND_BUTTON) {
+            mPillDrawable.setTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            mIconView.setColorFilter(mDefaultTextColor);
+            if (mDefaultTextColor != 0) {
+                mNumberView.setTextColor(mDefaultTextColor);
+            }
+            return;
+        }
         if (shouldShowNumber()) {
             if (mHighlightPillColor != 0) {
                 mPillDrawable.setTintList(ColorStateList.valueOf(mHighlightPillColor));
