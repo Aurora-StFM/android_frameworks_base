@@ -18,10 +18,8 @@ package com.android.systemui.notifications.ui.composable
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -54,7 +52,6 @@ import com.android.systemui.notifications.intelligence.rules.shared.NmContextual
 import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.NotificationRulesParentViewModel
 import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlayActionsViewModel
 import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlayContentViewModel
-import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
 import com.android.systemui.res.R
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Overlays
@@ -63,6 +60,7 @@ import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.shade.ui.composable.ChipHighlightModel
 import com.android.systemui.shade.ui.composable.OverlayShade
 import com.android.systemui.shade.ui.composable.OverlayShadeHeader
+import com.android.systemui.shade.ui.composable.QuickSettingsOverlayHeader
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
 import dagger.Lazy
 import javax.inject.Inject
@@ -123,6 +121,11 @@ constructor(
         }
 
         val isFullWidth = LocalSceneContainerPreloadedResources.current.isFullWidthShade
+        // SomethingOS: shared by the header and its second line (date and carrier)
+        val headerViewModel =
+            rememberViewModel("NotificationsShadeOverlayHeader") {
+                viewModel.shadeHeaderViewModelFactory.create()
+            }
 
         val targetBlurRadiusPx: Float by
             remember(layoutState) {
@@ -141,16 +144,15 @@ constructor(
             onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
             header = {
                 if (viewModel.showHeader) {
-                    val headerViewModel =
-                        rememberViewModel("NotificationsShadeOverlayHeader") {
-                            viewModel.shadeHeaderViewModelFactory.create()
-                        }
+                    // SomethingOS: the same NothingOS header as Quick Settings: no chips, a
+                    // larger clock on its own (Android shows the date pill and a big clock here)
                     OverlayShadeHeader(
                         viewModel = headerViewModel,
-                        notificationsHighlight = ChipHighlightModel.Strong,
-                        quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
-                        showClock = !isFullWidth,
+                        notificationsHighlight = ChipHighlightModel.Transparent,
+                        quickSettingsHighlight = ChipHighlightModel.Transparent,
+                        showClock = true,
                         modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
+                        somethingLargeClockOnly = true,
                     )
                 }
             },
@@ -173,20 +175,18 @@ constructor(
                     }
             ) {
                 if (isFullWidth) {
-                    Box(
-                        Modifier.padding(
-                            start = notificationStackPadding,
-                            end = notificationStackPadding,
-                            bottom = 8.dp,
-                        )
-                    ) {
-                        with(lockscreenElements) {
-                            LockscreenElement(
-                                LockscreenElementKeys.Clock.Small,
-                                Modifier.height(88.dp),
-                            )
-                        }
-                    }
+                    // SomethingOS: NothingOS's second header line (date, carrier) instead of
+                    // Android's large clock
+                    QuickSettingsOverlayHeader(
+                        viewModel = headerViewModel,
+                        modifier =
+                            Modifier.padding(
+                                start = notificationStackPadding,
+                                end = notificationStackPadding,
+                                top = 8.dp,
+                                bottom = 8.dp,
+                            ),
+                    )
                 }
 
                 val stackScrollView = stackScrollView.get()
