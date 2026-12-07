@@ -106,6 +106,7 @@ import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayActionsView
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayContentViewModel
 import com.android.systemui.res.R
 import com.android.systemui.somethingos.LocalSomethingLiveTiles
+import com.android.systemui.somethingos.SomethingTileFeedbackLine
 import com.android.systemui.somethingos.LocalSomethingQsSliders
 import com.android.systemui.somethingos.somethingQsSliderContent
 import com.android.systemui.scene.shared.model.Overlays
@@ -407,7 +408,8 @@ private fun ContentScope.QuickSettingsLayout(
             isFullyVisible = { layoutState.isIdle(contentKey) },
         )
 
-        VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
+        // SomethingOS: the gap under the toolbar holds NothingOS's tile feedback ("Torch On")
+        SomethingTileFeedbackLine()
 
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Media(

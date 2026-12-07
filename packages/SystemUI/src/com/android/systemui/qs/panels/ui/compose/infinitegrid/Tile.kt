@@ -18,6 +18,11 @@
 
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
+import android.os.SystemClock
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.res.Resources
 import android.os.Trace
@@ -103,6 +108,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.IconProvider
 import com.android.systemui.qs.panels.ui.viewmodel.TileUiState
 import com.android.systemui.somethingos.SomethingRingerSelector
 import com.android.systemui.somethingos.SomethingRingerTile
+import com.android.systemui.somethingos.SomethingTileFeedback
 import com.android.systemui.somethingos.SomethingTileColors
 import com.android.systemui.somethingos.SomethingTileSize
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
@@ -170,6 +176,24 @@ fun ContentScope.Tile(
             produceState(tile.currentState.toUiState(resources), tile, resources) {
                 tile.state.collect { value = it.toUiState(resources) }
             }
+
+        // SomethingOS: after a tap, the tile's next change of state is announced under the
+        // toolbar ("Torch On"), as in NothingOS. Taps arm it for a short while.
+        val feedbackContext = LocalContext.current
+        var feedbackArmedAt by remember { mutableLongStateOf(0L) }
+        val armFeedback = { feedbackArmedAt = SystemClock.uptimeMillis() }
+        LaunchedEffect(uiState.visualState, uiState.secondaryLabel) {
+            val armedAt = feedbackArmedAt
+            if (armedAt != 0L && SystemClock.uptimeMillis() - armedAt < FEEDBACK_WINDOW_MS) {
+                feedbackArmedAt = 0L
+                SomethingTileFeedback.showForTile(
+                    feedbackContext,
+                    tile.spec.spec,
+                    uiState.label,
+                    uiState.visualState,
+                )
+            }
+        }
         val isClickable = uiState.handlesMainClick
 
         val icon by
@@ -283,6 +307,7 @@ fun ContentScope.Tile(
                     interactionSource = interactionSource.takeIf { bounceContainer },
                     onClick = onClick@{
                             if (!isClickable) return@onClick
+                            armFeedback()
 
                             if (iconOnly && isDualTarget) {
                                 tile.toggleClick()
@@ -309,10 +334,8 @@ fun ContentScope.Tile(
                                     currentBounceableInfo.bounceable.animateContentBounce(iconOnly)
                                 }
                             }
-                            if (uiState.isToggleable && iconOnly) {
-                                // And show footer text feedback for icons
-                                requestToggleTextFeedback(tile.spec)
-                            }
+                            // SomethingOS: no toolbar chip (requestToggleTextFeedback); the
+                            // feedback line under the toolbar (armFeedback above) replaces it.
                         },
                     onLongClick = longClick,
                     accessibilityUiState = uiState.accessibilityUiState,
@@ -338,6 +361,7 @@ fun ContentScope.Tile(
                                         hapticsViewModel.setTileInteractionState(
                                             TileHapticsViewModel.TileInteractionState.CLICKED
                                         )
+                                        armFeedback()
                                         tile.toggleClick()
                                     }
                                     .takeIf { isDualTarget },
@@ -365,6 +389,7 @@ fun ContentScope.Tile(
                                     hapticsViewModel.setTileInteractionState(
                                         TileHapticsViewModel.TileInteractionState.CLICKED
                                     )
+                                    armFeedback()
                                     tile.toggleClick()
                                 }
                                 .takeIf { isDualTarget }
@@ -778,6 +803,9 @@ private fun resources(): Resources {
     LocalConfiguration.current
     return LocalResources.current
 }
+
+/** SomethingOS: how long after a tap a change of state counts as caused by it. */
+private const val FEEDBACK_WINDOW_MS = 2000L
 
 /** SomethingOS: corner radius of 2x2 card tiles. */
 private val SOMETHINGOS_CARD_CORNER_RADIUS = 28.dp

@@ -3,7 +3,7 @@
      SPDX-FileCopyrightText: 2026 The SomethingOS Project
      SPDX-License-Identifier: Apache-2.0
 -->
-<resources>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <!-- Volume dialog: button under the sliders when expanded, opens the full volume panel -->
     <string name="somethingos_volume_see_more">See more</string>
     <!-- Volume dialog: content description of the chevron that shows all volumes -->
@@ -32,4 +32,14 @@
     <string name="somethingos_qs_ringer_vibrate">Vibrate</string>
     <!-- Quick Settings ringer tile: the phone neither rings nor vibrates -->
     <string name="somethingos_qs_ringer_silent">Silent</string>
+    <!-- Quick Settings: shown briefly under the toolbar after a tap turns a tile on, e.g. "Torch On" -->
+    <string name="somethingos_qs_feedback_on"><xliff:g id="tile" example="Torch">%1$s</xliff:g> On</string>
+    <!-- Quick Settings: shown briefly under the toolbar after a tap turns a tile off, e.g. "Torch Off" -->
+    <string name="somethingos_qs_feedback_off"><xliff:g id="tile" example="Torch">%1$s</xliff:g> Off</string>
+    <!-- Quick Settings: shown briefly under the toolbar after switching the ringer to ring -->
+    <string name="somethingos_qs_feedback_ring">Ring mode On</string>
+    <!-- Quick Settings: shown briefly under the toolbar after switching the ringer to vibrate -->
+    <string name="somethingos_qs_feedback_vibrate">Vibrate mode On</string>
+    <!-- Quick Settings: shown briefly under the toolbar after switching the ringer to silent -->
+    <string name="somethingos_qs_feedback_silent">Mute mode On</string>
 </resources>

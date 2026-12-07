@@ -106,6 +106,7 @@ fun SomethingRingerSelector(
         if (newMode != mode) {
             mode = newMode
             audioManager.setRingerModeInternal(newMode)
+            SomethingTileFeedback.showRinger(context, newMode)
         }
     }
 
