@@ -96,7 +96,10 @@ constructor(
             modifier =
                 modifier
                     .padding(
-                        bottom = dimensionResource(R.dimen.keyguard_affordance_vertical_offset)
+                        // SomethingOS: raised above the lock / fingerprint icon
+                        bottom =
+                            dimensionResource(R.dimen.keyguard_affordance_vertical_offset) +
+                                dimensionResource(R.dimen.somethingos_keyguard_settings_menu_lift)
                     )
                     .padding(
                         horizontal =

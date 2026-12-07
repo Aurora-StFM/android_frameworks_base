@@ -10,4 +10,9 @@
     <dimen name="somethingos_volume_ringer_gap">8dp</dimen>
     <!-- Corner radius of the expanded card (the pill is fully rounded) -->
     <dimen name="somethingos_volume_card_corner_radius">20dp</dimen>
+
+    <!-- How far the lock screen's "Customise lock screen" button sits above SystemUI's
+         position, which is level with the shortcut buttons and overlaps the lock / fingerprint
+         icon on phones with an under-display sensor. -->
+    <dimen name="somethingos_keyguard_settings_menu_lift">88dp</dimen>
 </resources>
