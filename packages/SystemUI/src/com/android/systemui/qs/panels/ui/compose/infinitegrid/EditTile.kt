@@ -2183,8 +2183,9 @@ fun SomethingFreeFormEditGrid(
                     val density = LocalDensity.current
                     val columnGap = with(density) { columnSpacing.roundToPx() }
                     val rowGap = with(density) { rowSpacing.roundToPx() }
-                    val rowHeight = with(density) { TileHeight.roundToPx() }
                     val cellWidth = ((constraints.maxWidth - columnGap * (columns - 1)) / columns)
+                    // Square cells, as in the live grid (SomethingQsGrid)
+                    val rowHeight = cellWidth
                     val metrics = SomethingGridMetrics(cellWidth, columnGap, rowHeight, rowGap)
                     SideEffect { gridMetrics = metrics }
                     val gridCornerRadius = with(density) { 24.dp.toPx() }

@@ -186,7 +186,7 @@ constructor(
                 columns = columns,
                 columnSpacing = columnSpacing,
                 rowSpacing = rowSpacing,
-                rowHeight = tileHeight,
+                // SomethingOS: square cells (rowHeight = column width), so small tiles are circles
                 modifier = modifier,
             ) {
                 pieces.forEachIndexed { i, piece ->

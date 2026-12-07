@@ -14,7 +14,8 @@ import androidx.compose.ui.unit.Dp
 /**
  * Lays out Quick Settings pieces at their [placements] (one child per placement, in order):
  * equal columns with [columnSpacing] between them, rows of [rowHeight] with [rowSpacing]. A piece
- * spanning several cells also covers the gaps between them.
+ * spanning several cells also covers the gaps between them. Without a [rowHeight] the cells are
+ * square, as in NothingOS, so small tiles are circles rather than slight ovals.
  */
 @Composable
 fun SomethingQsGrid(
@@ -22,16 +23,16 @@ fun SomethingQsGrid(
     columns: Int,
     columnSpacing: Dp,
     rowSpacing: Dp,
-    rowHeight: Dp,
+    rowHeight: Dp? = null,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val columnGap = columnSpacing.roundToPx()
         val rowGap = rowSpacing.roundToPx()
-        val cellHeight = rowHeight.roundToPx()
         val width = constraints.maxWidth
         val cellWidth = ((width - columnGap * (columns - 1)) / columns).coerceAtLeast(0)
+        val cellHeight = rowHeight?.roundToPx() ?: cellWidth
         val rows = placements.rowCount()
         val height = (cellHeight * rows + rowGap * (rows - 1)).coerceAtLeast(0)
 
