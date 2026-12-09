@@ -78,7 +78,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.trace
-import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.Expandable
 import com.android.compose.animation.bounceable
 import com.android.compose.animation.rememberExpandableController
@@ -282,7 +281,8 @@ fun ContentScope.Tile(
                             currentBounceableInfo.nextTile,
                             orientation = Orientation.Horizontal,
                             bounceEnd = currentBounceableInfo.bounceEnd,
-                            interactionSource = interactionSource,
+                            // SomethingOS: no interactionSource, so pressing a tile doesn't
+                            // squish it (and its neighbours); NothingOS's tiles don't move
                         ),
             ) { expandable ->
                 // Use main click on long press for small, available dual target tiles.
@@ -346,13 +346,8 @@ fun ContentScope.Tile(
                                 TileHapticsViewModel.TileInteractionState.CLICKED
                             )
 
-                            coroutineScope.launch {
-                                // Bounce the content of the tile if we're not animating the
-                                // container.
-                                if (!bounceContainer) {
-                                    currentBounceableInfo.bounceable.animateContentBounce(iconOnly)
-                                }
-                            }
+                            // SomethingOS: no content bounce (the icon / label growing for
+                            // a moment) either, as on NothingOS
                             // SomethingOS: no toolbar chip (requestToggleTextFeedback); the
                             // feedback line under the toolbar (armFeedback above) replaces it.
                         },
