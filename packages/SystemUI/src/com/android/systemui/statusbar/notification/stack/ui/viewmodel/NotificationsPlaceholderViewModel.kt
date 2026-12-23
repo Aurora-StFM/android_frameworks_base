@@ -31,6 +31,7 @@ import com.android.systemui.notifications.ui.YSpace
 import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shade.data.repository.ShadeConfigRepository
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
@@ -50,6 +51,7 @@ import dagger.assisted.AssistedInject
 import java.util.function.Consumer
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 
@@ -66,6 +68,8 @@ constructor(
     private val sceneInteractor: SceneInteractor,
     shadeInteractor: ShadeInteractor,
     shadeModeInteractor: ShadeModeInteractor,
+    // SomethingOS: lock screen notifications can sit on the other side from the shade
+    shadeConfigRepository: ShadeConfigRepository,
     private val headsUpNotificationInteractor: HeadsUpNotificationInteractor,
     remoteInputInteractor: RemoteInputInteractor,
     dumpManager: DumpManager,
@@ -127,7 +131,22 @@ constructor(
 
     /** @see NotificationStackAppearanceInteractor.notificationStackHorizontalAlignment */
     val horizontalAlignment: Alignment.Horizontal by
-        shadeModeInteractor.notificationStackHorizontalAlignment.hydratedStateOf()
+        // SomethingOS: on the lock screen of a landscape tablet, pop-ups go on the end side,
+        // beside the clock, like the lock screen notifications
+        if (contentKey == Scenes.Lockscreen) {
+            combine(
+                    shadeModeInteractor.notificationStackHorizontalAlignment,
+                    shadeConfigRepository.isLockscreenNotificationsOnEnd,
+                ) { alignment, lockscreenOnEnd ->
+                    if (lockscreenOnEnd && alignment == Alignment.Start) Alignment.End
+                    else alignment
+                }
+                .hydratedStateOf(
+                    initialValue = shadeModeInteractor.notificationStackHorizontalAlignment.value
+                )
+        } else {
+            shadeModeInteractor.notificationStackHorizontalAlignment.hydratedStateOf()
+        }
 
     /**
      * Whether the current gesture is expanding a Notification. If true, the NSSL has already

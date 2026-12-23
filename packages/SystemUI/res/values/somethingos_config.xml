@@ -8,4 +8,10 @@
          lock screen) is centred horizontally instead of on the start or end side. Only used in
          Dual Shade mode, when `config_isFullWidthShade` is `false`. -->
     <bool name="somethingos_config_notificationShadeCentered">false</bool>
+
+    <!-- Whether notifications on the lock screen go on the end side when the shade puts them on
+         the start side (Dual Shade, floating panel). Lets the tablet lock screen keep its clock
+         on the left with notifications on the right, while the pulled-down shade keeps
+         notifications on the left and Quick Settings on the right. -->
+    <bool name="somethingos_config_lockscreenNotificationsOnEnd">false</bool>
 </resources>

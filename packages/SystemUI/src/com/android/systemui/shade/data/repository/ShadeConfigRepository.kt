@@ -108,6 +108,14 @@ constructor(
         booleanConfigFlow(R.bool.somethingos_config_notificationShadeCentered)
 
     /**
+     * SomethingOS: whether notifications on the lock screen (with no shade open) go on the end
+     * side when the shade has them on the start side. Tablets in landscape: the lock screen
+     * clock is on the left.
+     */
+    val isLockscreenNotificationsOnEnd: Flow<Boolean> =
+        booleanConfigFlow(R.bool.somethingos_config_lockscreenNotificationsOnEnd)
+
+    /**
      * Whether the shade layout should be Split Shade (`true`) or Single Shade (`false`). Only
      * applicable when Dual Shade is disabled.
      */

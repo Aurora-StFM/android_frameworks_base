@@ -103,6 +103,7 @@ import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.LargeScreenHeaderHelper
 import com.android.systemui.shade.ShadeDisplayAware
+import com.android.systemui.shade.data.repository.ShadeConfigRepository
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode.Dual
@@ -173,6 +174,8 @@ constructor(
     private val sceneInteractor: SceneInteractor,
     bouncerInteractor: BouncerInteractor,
     shadeModeInteractor: ShadeModeInteractor,
+    // SomethingOS: lock screen notifications can sit on the other side from the shade
+    shadeConfigRepository: ShadeConfigRepository,
     notificationStackAppearanceInteractor: NotificationStackAppearanceInteractor,
     private val alternateBouncerToGoneTransitionViewModel:
         AlternateBouncerToGoneTransitionViewModel,
@@ -291,10 +294,12 @@ constructor(
             .distinctUntilChanged()
             .dumpWhileCollecting("paddingTopDimen")
 
-    val configurationBasedDimensions: Flow<ConfigurationBasedDimensions> =
+    // SomethingOS: lazy, because it uses somethingStackHorizontalAlignment, which depends on
+    // flows declared further down.
+    val configurationBasedDimensions: Flow<ConfigurationBasedDimensions> by lazy {
         if (SceneContainerFlag.isEnabled) {
                 combine(
-                    shadeModeInteractor.notificationStackHorizontalAlignment,
+                    somethingStackHorizontalAlignment,
                     shadeModeInteractor.shadeMode,
                     shadeModeInteractor.isFullWidthShade,
                     configurationInteractor.onAnyConfigurationChange,
@@ -387,6 +392,7 @@ constructor(
             }
             .distinctUntilChanged()
             .dumpWhileCollecting("configurationBasedDimensions")
+    }
 
     private val isOnAnyBouncer: Flow<Boolean> =
         anyOf(
@@ -429,6 +435,21 @@ constructor(
                 initialValue = false,
             )
             .dumpValue("isOnLockscreen")
+
+    /**
+     * SomethingOS: the shade's notification alignment, except on the lock screen (no shade open)
+     * of a landscape tablet, where notifications go on the end side, beside the clock.
+     */
+    private val somethingStackHorizontalAlignment: Flow<Alignment.Horizontal> by lazy {
+        combine(
+            shadeModeInteractor.notificationStackHorizontalAlignment,
+            shadeConfigRepository.isLockscreenNotificationsOnEnd,
+            isOnLockscreenWithoutShade,
+        ) { alignment, lockscreenOnEnd, onLockscreen ->
+            if (lockscreenOnEnd && onLockscreen && alignment == Alignment.Start) Alignment.End
+            else alignment
+        }
+    }
 
     /** Are we purely on the keyguard without the shade/qs? */
     val isOnLockscreenWithoutShade: Flow<Boolean> =

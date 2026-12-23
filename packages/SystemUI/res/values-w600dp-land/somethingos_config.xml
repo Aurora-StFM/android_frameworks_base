@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The SomethingOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Landscape on wide screens: the lock screen clock is on the left, notifications on the
+         right. -->
+    <bool name="somethingos_config_lockscreenNotificationsOnEnd">true</bool>
+</resources>
