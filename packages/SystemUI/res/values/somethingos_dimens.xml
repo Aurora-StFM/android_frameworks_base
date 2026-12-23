@@ -21,4 +21,8 @@
          (the Quick Settings panel) so tablets can show wider notifications, as in the
          SomethingOS tablet lock screen sketch. -->
     <dimen name="somethingos_notification_panel_width">@dimen/shade_panel_width</dimen>
+
+    <!-- Space between the lock screen notifications and the end edge when the lock screen puts
+         them on the end side (somethingos_config_lockscreenNotificationsOnEnd) -->
+    <dimen name="somethingos_lockscreen_notification_margin_end">0dp</dimen>
 </resources>

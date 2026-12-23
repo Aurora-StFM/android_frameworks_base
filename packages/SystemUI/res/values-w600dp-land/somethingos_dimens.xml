@@ -6,4 +6,7 @@
 <resources>
     <!-- Landscape: the right-hand column (limited to half the screen anyway) -->
     <dimen name="somethingos_notification_panel_width">560dp</dimen>
+    <!-- Space between the lock screen notifications and the right edge in landscape (the
+         pulled-down shade keeps shade_panel_margin_horizontal) -->
+    <dimen name="somethingos_lockscreen_notification_margin_end">96dp</dimen>
 </resources>

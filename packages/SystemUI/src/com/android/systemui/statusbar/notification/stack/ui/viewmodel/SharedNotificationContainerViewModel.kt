@@ -303,7 +303,7 @@ constructor(
                     shadeModeInteractor.shadeMode,
                     shadeModeInteractor.isFullWidthShade,
                     configurationInteractor.onAnyConfigurationChange,
-                ) { horizontalAlignment, shadeMode, isFullWidthShade, _ ->
+                ) { (horizontalAlignment, isLockscreenOnEnd), shadeMode, isFullWidthShade, _ ->
                     with(context.resources) {
                         val marginHorizontal =
                             getDimensionPixelSize(
@@ -336,7 +336,20 @@ constructor(
                                     Alignment.Start ->
                                         marginHorizontal.coerceAtLeast(insetStart) to 0
 
-                                    Alignment.End -> 0 to marginHorizontal.coerceAtLeast(insetEnd)
+                                    Alignment.End ->
+                                        0 to
+                                            if (isLockscreenOnEnd) {
+                                                // SomethingOS: lock screen notifications in
+                                                // landscape sit further from the edge
+                                                marginHorizontal.coerceAtLeast(
+                                                    getDimensionPixelSize(
+                                                        R.dimen
+                                                            .somethingos_lockscreen_notification_margin_end
+                                                    )
+                                                )
+                                            } else {
+                                                marginHorizontal.coerceAtLeast(insetEnd)
+                                            }
                                     else -> 0 to 0
                                 }
                             }
@@ -438,18 +451,23 @@ constructor(
 
     /**
      * SomethingOS: the shade's notification alignment, except on the lock screen (no shade open)
-     * of a landscape tablet, where notifications go on the end side, beside the clock.
+     * of a landscape tablet, where notifications go on the end side, beside the clock. The second
+     * value is whether that lock screen case applies.
      */
-    private val somethingStackHorizontalAlignment: Flow<Alignment.Horizontal> by lazy {
-        combine(
-            shadeModeInteractor.notificationStackHorizontalAlignment,
-            shadeConfigRepository.isLockscreenNotificationsOnEnd,
-            isOnLockscreenWithoutShade,
-        ) { alignment, lockscreenOnEnd, onLockscreen ->
-            if (lockscreenOnEnd && onLockscreen && alignment == Alignment.Start) Alignment.End
-            else alignment
+    private val somethingStackHorizontalAlignment: Flow<Pair<Alignment.Horizontal, Boolean>> by
+        lazy {
+            combine(
+                shadeModeInteractor.notificationStackHorizontalAlignment,
+                shadeConfigRepository.isLockscreenNotificationsOnEnd,
+                isOnLockscreenWithoutShade,
+            ) { alignment, lockscreenOnEnd, onLockscreen ->
+                if (lockscreenOnEnd && onLockscreen && alignment == Alignment.Start) {
+                    Alignment.End to true
+                } else {
+                    alignment to false
+                }
+            }
         }
-    }
 
     /** Are we purely on the keyguard without the shade/qs? */
     val isOnLockscreenWithoutShade: Flow<Boolean> =

@@ -1,0 +1,39 @@
+/*
+ * SPDX-FileCopyrightText: 2026 The SomethingOS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.somethingos;
+
+import android.content.Context;
+import android.provider.Settings;
+import android.util.Log;
+
+/**
+ * Gives SomethingOS defaults to settings that have no default resource, by writing them once
+ * when SystemUI starts if they've never been set. After that they behave like any other
+ * setting: Settings shows and changes the stored value.
+ */
+public final class SomethingDefaults {
+    private static final String TAG = "SomethingDefaults";
+
+    private SomethingDefaults() {}
+
+    public static void apply(Context context) {
+        // Lock screen notifications as a full list, not "compact" (seen notifications shrunk to
+        // icons), as in the SomethingOS lock screen design. Android treats an unset value as
+        // compact (SeenNotificationsInteractor and Settings both default to 1).
+        putSecureIntIfUnset(context, Settings.Secure.LOCK_SCREEN_NOTIFICATION_MINIMALISM, 0);
+    }
+
+    private static void putSecureIntIfUnset(Context context, String name, int value) {
+        try {
+            if (Settings.Secure.getString(context.getContentResolver(), name) == null) {
+                Settings.Secure.putInt(context.getContentResolver(), name, value);
+                Log.i(TAG, "Set " + name + " to " + value);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Couldn't set " + name, e);
+        }
+    }
+}

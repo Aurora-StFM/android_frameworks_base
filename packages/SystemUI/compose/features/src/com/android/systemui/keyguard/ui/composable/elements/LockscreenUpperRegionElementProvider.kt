@@ -423,8 +423,8 @@ constructor(
             )
 
         /**
-         * SomethingOS: one centred column for tablets in portrait. The clock region takes its
-         * own height (SomethingOS clock faces wrap their content; other faces fill their region,
+         * SomethingOS: one centred column for tablets in portrait. The clock region is as wide
+         * as the notifications and takes its own height (SomethingOS clock faces wrap their content; other faces fill their region,
          * so it's capped at half the screen), with media and notifications below it at the
          * notification panel's width. The large clock stays large when notifications arrive.
          */
@@ -443,9 +443,11 @@ constructor(
                         .then(modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // As wide as the notifications, so the clock, widgets and notifications form one
+                // column (the tablet sketch)
                 LockscreenElement(
                     if (largeClock) Region.Clock.Large else Region.Clock.Small,
-                    Modifier.fillMaxWidth().heightIn(max = maxClockHeight),
+                    Modifier.width(notificationWidth).heightIn(max = maxClockHeight),
                 )
                 Column(
                     Modifier.padding(top = SomethingClockToNotificationsGap)

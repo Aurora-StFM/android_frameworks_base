@@ -67,6 +67,7 @@ import android.util.SparseIntArray;
 import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 
+import com.android.systemui.somethingos.SomethingDefaults;
 import com.android.systemui.somethingos.SomethingDevInfoOverlay;
 import com.android.systemui.somethingos.SomethingFontRestart;
 import com.android.systemui.somethingos.SomethingPalette;
@@ -503,6 +504,8 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         SomethingFontRestart.start(mContext, mBgHandler);
         // SomethingOS: build info overlay while developing (Experimental features switch)
         SomethingDevInfoOverlay.start(mContext);
+        // SomethingOS: defaults for settings that have no default resource
+        SomethingDefaults.apply(mContext);
         mSecureSettings.registerContentObserverForUserSync(
                 Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES,
                 false,
