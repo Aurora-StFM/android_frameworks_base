@@ -133,20 +133,20 @@ constructor(
     val horizontalAlignment: Alignment.Horizontal by
         // SomethingOS: on the lock screen of a landscape tablet, pop-ups go on the end side,
         // beside the clock, like the lock screen notifications
-        if (contentKey == Scenes.Lockscreen) {
-            combine(
+        (if (contentKey == Scenes.Lockscreen) {
+                combine(
                     shadeModeInteractor.notificationStackHorizontalAlignment,
                     shadeConfigRepository.isLockscreenNotificationsOnEnd,
                 ) { alignment, lockscreenOnEnd ->
                     if (lockscreenOnEnd && alignment == Alignment.Start) Alignment.End
                     else alignment
                 }
-                .hydratedStateOf(
-                    initialValue = shadeModeInteractor.notificationStackHorizontalAlignment.value
-                )
-        } else {
-            shadeModeInteractor.notificationStackHorizontalAlignment.hydratedStateOf()
-        }
+            } else {
+                shadeModeInteractor.notificationStackHorizontalAlignment
+            })
+            .hydratedStateOf(
+                initialValue = shadeModeInteractor.notificationStackHorizontalAlignment.value
+            )
 
     /**
      * Whether the current gesture is expanding a Notification. If true, the NSSL has already
