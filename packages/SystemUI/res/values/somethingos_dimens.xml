@@ -15,4 +15,10 @@
          position, which is level with the shortcut buttons and overlaps the lock / fingerprint
          icon on phones with an under-display sensor. -->
     <dimen name="somethingos_keyguard_settings_menu_lift">88dp</dimen>
+
+    <!-- Width of notifications on wide screens (Dual Shade, floating panel): the lock screen
+         list, pop-ups and the pulled-down notification panel. Separate from shade_panel_width
+         (the Quick Settings panel) so tablets can show wider notifications, as in the
+         SomethingOS tablet lock screen sketch. -->
+    <dimen name="somethingos_notification_panel_width">@dimen/shade_panel_width</dimen>
 </resources>

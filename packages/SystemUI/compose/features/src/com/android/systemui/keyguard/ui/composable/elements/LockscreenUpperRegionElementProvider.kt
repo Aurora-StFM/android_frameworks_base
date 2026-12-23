@@ -140,7 +140,8 @@ constructor(
             val bottomPadding =
                 dimensionResource(R.dimen.notification_section_divider_height_lockscreen)
             val notificationWidth =
-                dimensionResource(R.dimen.shade_panel_width) -
+                // SomethingOS: notifications have their own width
+                dimensionResource(R.dimen.somethingos_notification_panel_width) -
                     (dimensionResource(R.dimen.overlay_qs_layout_horizontal_padding) * 2)
             val widthModifier =
                 if (viewModel.shadeMode == ShadeMode.Dual) {
@@ -392,7 +393,7 @@ constructor(
                             // on the right with notifications on the left).
                             if (viewModel.useDesktopStatusBar) LargeClockStart_NotifsEnd_MediaEnd()
                             else if (isPortrait) SomethingClockAbove_NotifsBelow(largeClock = true)
-                            else LargeClockStart_NotifsEnd_MediaEnd()
+                            else LargeClockStart_NotifsEnd_MediaEnd(somethingTabletTopSpace())
                         }
                         // Media is unsupported with large clock in split shade mode
                         ShadeMode.Split -> LargeClockStart_NotifsEnd()
@@ -405,7 +406,7 @@ constructor(
                             // SomethingOS: as for the large clock above
                             if (viewModel.useDesktopStatusBar) SmallClockStart_NotifsEnd_MediaEnd()
                             else if (isPortrait) SomethingClockAbove_NotifsBelow(largeClock = false)
-                            else SmallClockStart_NotifsEnd_MediaEnd()
+                            else SmallClockStart_NotifsEnd_MediaEnd(somethingTabletTopSpace())
                         }
                         ShadeMode.Split -> SmallClockStart_NotifsEnd_MediaStart()
                         else -> logger.wtf("WideLayout state is invalid")
@@ -413,6 +414,13 @@ constructor(
                 }
             }
         }
+
+        /** SomethingOS: space above the tablet lock screen content, as in the tablet sketch. */
+        @Composable
+        private fun somethingTabletTopSpace(): Modifier =
+            Modifier.padding(
+                top = (LocalConfiguration.current.screenHeightDp * SOMETHING_TABLET_TOP_SPACE).dp
+            )
 
         /**
          * SomethingOS: one centred column for tablets in portrait. The clock region takes its
@@ -425,19 +433,25 @@ constructor(
             largeClock: Boolean,
             modifier: Modifier = Modifier,
         ) {
-            val notificationWidth =
-                dimensionResource(R.dimen.shade_panel_width) -
-                    (dimensionResource(R.dimen.overlay_qs_layout_horizontal_padding) * 2)
-            val maxClockHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+            val notificationWidth = dimensionResource(R.dimen.somethingos_notification_panel_width)
+            val screenHeight = LocalConfiguration.current.screenHeightDp
+            val maxClockHeight = (screenHeight * 0.5f).dp
             Column(
-                modifier = Modifier.fillMaxSize().then(modifier),
+                modifier =
+                    Modifier.fillMaxSize()
+                        .padding(top = (screenHeight * SOMETHING_TABLET_TOP_SPACE).dp)
+                        .then(modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LockscreenElement(
                     if (largeClock) Region.Clock.Large else Region.Clock.Small,
                     Modifier.fillMaxWidth().heightIn(max = maxClockHeight),
                 )
-                Column(Modifier.width(notificationWidth).weight(1f)) {
+                Column(
+                    Modifier.padding(top = SomethingClockToNotificationsGap)
+                        .width(notificationWidth)
+                        .weight(1f)
+                ) {
                     MediaCarousel(Modifier.align(Alignment.CenterHorizontally))
                     Notifications(aodAlignment = Alignment.TopCenter)
                 }
@@ -607,6 +621,14 @@ constructor(
 
     companion object {
         const val CLOCK_CENTERING_DURATION_MILLIS = 1000
+
+        /**
+         * SomethingOS: space above the tablet lock screen clock, as a fraction of the screen
+         * height, and the gap between the clock and the notifications (the tablet sketch in
+         * docs/design/lockscreen.md of the vendor repo).
+         */
+        const val SOMETHING_TABLET_TOP_SPACE = 0.08f
+        val SomethingClockToNotificationsGap = 32.dp
 
         enum class LayoutType {
             WIDE,

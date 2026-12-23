@@ -141,6 +141,8 @@ constructor(
             enableTransparency = viewModel.isTransparencyEnabled,
             modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
             onScrimClicked = viewModel::onScrimClicked,
+            // SomethingOS: notifications have their own width
+            panelWidth = dimensionResource(R.dimen.somethingos_notification_panel_width),
             onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
             header = {
                 if (viewModel.showHeader) {

@@ -338,7 +338,10 @@ constructor(
 
                         val maxWidth =
                             if (shadeMode is Dual) {
-                                getDimensionPixelSize(R.dimen.shade_panel_width)
+                                getDimensionPixelSize(
+                                    // SomethingOS: notifications have their own width
+                                    R.dimen.somethingos_notification_panel_width
+                                )
                             } else {
                                 Int.MAX_VALUE
                             }

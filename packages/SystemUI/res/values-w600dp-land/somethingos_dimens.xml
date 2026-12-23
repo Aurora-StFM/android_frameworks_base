@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The SomethingOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Landscape: the right-hand column (limited to half the screen anyway) -->
+    <dimen name="somethingos_notification_panel_width">560dp</dimen>
+</resources>
