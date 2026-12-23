@@ -78,6 +78,8 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.somethingos.SomethingLockscreenWidgetGrid
+import com.android.systemui.somethingos.SomethingLockscreenWidgets
 import com.google.errorprone.annotations.CompileTimeConstant
 import javax.inject.Inject
 
@@ -89,6 +91,8 @@ constructor(
     @ShadeDisplayAware private val context: Context,
     @KeyguardBlueprintLog private val blueprintLog: LogBuffer,
     private val viewModelFactory: LockscreenUpperRegionViewModel.Factory,
+    // SomethingOS: the lock screen widget grid
+    private val somethingLockscreenWidgets: SomethingLockscreenWidgets,
 ) : LockscreenElementProvider {
     private val logger = Logger(blueprintLog, "LockscreenUpperRegionElementProvider")
     override val elements: List<LockscreenElement> by lazy { listOf(UpperRegionElement()) }
@@ -393,7 +397,7 @@ constructor(
                             // on the right with notifications on the left).
                             if (viewModel.useDesktopStatusBar) LargeClockStart_NotifsEnd_MediaEnd()
                             else if (isPortrait) SomethingClockAbove_NotifsBelow(largeClock = true)
-                            else LargeClockStart_NotifsEnd_MediaEnd(somethingTabletTopSpace())
+                            else SomethingLargeClockStart_Widgets_NotifsEnd(somethingTabletTopSpace())
                         }
                         // Media is unsupported with large clock in split shade mode
                         ShadeMode.Split -> LargeClockStart_NotifsEnd()
@@ -448,6 +452,12 @@ constructor(
                 LockscreenElement(
                     if (largeClock) Region.Clock.Large else Region.Clock.Small,
                     Modifier.width(notificationWidth).heightIn(max = maxClockHeight),
+                )
+                // The widget grid, as wide as the column (nothing when no widgets are placed)
+                SomethingLockscreenWidgetGrid(
+                    somethingLockscreenWidgets,
+                    Modifier.padding(top = SomethingClockToNotificationsGap)
+                        .width(notificationWidth),
                 )
                 Column(
                     Modifier.padding(top = SomethingClockToNotificationsGap)
@@ -520,6 +530,35 @@ constructor(
         ) {
             TwoColumn(modifier) {
                 StartColumn(useLargeClockPadding = true) { LockscreenElement(Region.Clock.Large) }
+                EndColumn {
+                    MediaCarousel(Modifier.align(Alignment.End))
+                    Notifications(aodAlignment = Alignment.TopEnd)
+                }
+            }
+        }
+
+        /**
+         * SomethingOS: landscape tablets. Like [LargeClockStart_NotifsEnd_MediaEnd], with the
+         * lock screen widget grid under the clock in the left column (as wide as the portrait
+         * column, centred under the clock). Clock faces that fill their region (not ours) are
+         * capped at half the screen height to leave room for the grid.
+         */
+        @Composable
+        private fun LockscreenScope<ContentScope>.SomethingLargeClockStart_Widgets_NotifsEnd(
+            modifier: Modifier = Modifier
+        ) {
+            val gridWidth = SomethingWidgetGridLandscapeWidth
+            val maxClockHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+            TwoColumn(modifier) {
+                StartColumn(useLargeClockPadding = true) {
+                    LockscreenElement(Region.Clock.Large, Modifier.heightIn(max = maxClockHeight))
+                    SomethingLockscreenWidgetGrid(
+                        somethingLockscreenWidgets,
+                        Modifier.align(Alignment.CenterHorizontally)
+                            .padding(top = SomethingClockToNotificationsGap)
+                            .width(gridWidth),
+                    )
+                }
                 EndColumn {
                     MediaCarousel(Modifier.align(Alignment.End))
                     Notifications(aodAlignment = Alignment.TopEnd)
@@ -631,6 +670,8 @@ constructor(
          */
         const val SOMETHING_TABLET_TOP_SPACE = 0.08f
         val SomethingClockToNotificationsGap = 32.dp
+        /** SomethingOS: the widget grid's width in the landscape left column. */
+        val SomethingWidgetGridLandscapeWidth = 440.dp
 
         enum class LayoutType {
             WIDE,
