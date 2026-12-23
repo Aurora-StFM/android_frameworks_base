@@ -99,6 +99,15 @@ constructor(
         booleanConfigFlow(R.bool.config_notificationShadeOnTopEnd)
 
     /**
+     * SomethingOS: whether the notifications shade is centred horizontally on wide screens (on
+     * tablets in portrait, where the lock screen is one centred column). Only used in Dual Shade
+     * mode, when `config_isFullWidthShade` is `false`; takes precedence over
+     * [isNotificationShadeOnTopEnd].
+     */
+    val isNotificationShadeCentered: Flow<Boolean> =
+        booleanConfigFlow(R.bool.somethingos_config_notificationShadeCentered)
+
+    /**
      * Whether the shade layout should be Split Shade (`true`) or Single Shade (`false`). Only
      * applicable when Dual Shade is disabled.
      */

@@ -85,6 +85,8 @@ fun ContentScope.OverlayShade(
         when {
             isFullWidth -> Alignment.TopCenter
             alignmentOnWideScreens == Alignment.End -> Alignment.TopEnd
+            // SomethingOS: centred notifications panel (portrait tablets)
+            alignmentOnWideScreens == Alignment.CenterHorizontally -> Alignment.TopCenter
             else -> Alignment.TopStart
         }
 

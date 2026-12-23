@@ -95,6 +95,11 @@ class SharedNotificationContainer(context: Context, attrs: AttributeSet?) :
                         // parent width.
                         constraintSet.setHorizontalBias(nsslId, /* bias= */ 1f)
                     }
+                    // SomethingOS: centred between the screen edges
+                    is HorizontalPosition.Centered -> {
+                        constrainMaxWidth(nsslId, horizontalPosition.maxWidth)
+                        constraintSet.setHorizontalBias(nsslId, /* bias= */ 0.5f)
+                    }
                     else -> Unit
                 }
             }

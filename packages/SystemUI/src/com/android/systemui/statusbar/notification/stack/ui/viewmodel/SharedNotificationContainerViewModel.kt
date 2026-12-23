@@ -347,7 +347,13 @@ constructor(
                             when (horizontalAlignment) {
                                 Alignment.Start -> HorizontalPosition.EdgeToMiddle(maxWidth)
                                 Alignment.End -> HorizontalPosition.MiddleToEdge(maxWidth)
-                                else -> HorizontalPosition.EdgeToEdge
+                                // SomethingOS: a centred floating panel (portrait tablets)
+                                else ->
+                                    if (shadeMode is Dual && !isFullWidthShade) {
+                                        HorizontalPosition.Centered(maxWidth)
+                                    } else {
+                                        HorizontalPosition.EdgeToEdge
+                                    }
                             }
 
                         ConfigurationBasedDimensions(
@@ -1211,6 +1217,12 @@ constructor(
          * [maxWidth], whichever dimension is smaller.
          */
         data class MiddleToEdge(val maxWidth: Int = Int.MAX_VALUE) : HorizontalPosition
+
+        /**
+         * SomethingOS: the container is centred horizontally, [maxWidth] wide or the full width
+         * of the screen, whichever is smaller.
+         */
+        data class Centered(val maxWidth: Int) : HorizontalPosition
     }
 
     companion object {

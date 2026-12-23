@@ -167,15 +167,18 @@ constructor(
     }
 
     override val notificationStackHorizontalAlignment: StateFlow<Alignment.Horizontal> =
-        combine(shadeMode, isFullWidthShade, shadeConfigRepository.isNotificationShadeOnTopEnd) {
+        combine(
                 shadeMode,
                 isFullWidthShade,
-                isNotificationShadeOnTopEnd ->
+                shadeConfigRepository.isNotificationShadeOnTopEnd,
+                // SomethingOS: centred notifications on portrait tablets
+                shadeConfigRepository.isNotificationShadeCentered,
+            ) { shadeMode, isFullWidthShade, isNotificationShadeOnTopEnd, isCentered ->
                 when (shadeMode) {
                     is ShadeMode.Single -> Alignment.CenterHorizontally
                     is ShadeMode.Split -> Alignment.End
                     is ShadeMode.Dual ->
-                        if (isFullWidthShade) {
+                        if (isFullWidthShade || isCentered) {
                             Alignment.CenterHorizontally
                         } else if (isNotificationShadeOnTopEnd) {
                             Alignment.End

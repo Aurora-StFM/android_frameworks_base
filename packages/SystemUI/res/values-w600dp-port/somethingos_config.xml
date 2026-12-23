@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The SomethingOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Tablets in portrait: the lock screen is one centred column, so notifications are
+         centred under the clock. -->
+    <bool name="somethingos_config_notificationShadeCentered">true</bool>
+</resources>

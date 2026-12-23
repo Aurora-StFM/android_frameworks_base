@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The SomethingOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Whether the floating Dual Shade notification panel (and the notification list on the
+         lock screen) is centred horizontally instead of on the start or end side. Only used in
+         Dual Shade mode, when `config_isFullWidthShade` is `false`. -->
+    <bool name="somethingos_config_notificationShadeCentered">false</bool>
+</resources>
