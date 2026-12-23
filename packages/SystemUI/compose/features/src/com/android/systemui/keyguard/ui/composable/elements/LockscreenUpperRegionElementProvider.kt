@@ -17,6 +17,7 @@
 package com.android.systemui.keyguard.ui.composable.elements
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.width
@@ -39,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
@@ -272,9 +275,18 @@ constructor(
                     }
                 }
 
+            // SomethingOS: tablet layouts (dual shade, not desktop). Portrait is one centred
+            // column; landscape always has two columns, the clock on the left and notifications
+            // on the right, so the clock doesn't move when notifications arrive.
+            val isSomethingTablet =
+                viewModel.shadeMode == ShadeMode.Dual && !viewModel.useDesktopStatusBar
+            val isPortrait =
+                LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
             val isTwoColumn =
                 logDecision("WideLayout: TwoColumn") {
                     when {
+                        isSomethingTablet && !isPortrait ->
+                            Decision(true, "SomethingOS: landscape tablet")
                         clockSize == ClockSize.SMALL -> Decision(true, "clockSize == SMALL")
                         !viewModel.isDozing &&
                             (viewModel.isNotificationStackActive || viewModel.isMediaVisible) -> {
@@ -351,27 +363,36 @@ constructor(
                 debugName = "WideLayout - Clocks",
             ) {
                 scene(WideScenes.CenteredClock) {
-                    // Media is unsupported with centered large clock
-                    LargeClockCenter_NotifsAlign(
-                        notifAlignment =
-                            when (viewModel.shadeMode) {
-                                ShadeMode.Dual -> {
-                                    if (viewModel.useDesktopStatusBar) Alignment.TopEnd
-                                    else Alignment.TopStart
+                    if (isSomethingTablet && isPortrait) {
+                        // SomethingOS: portrait tablets use one column in every state
+                        SomethingClockAbove_NotifsBelow(largeClock = true)
+                    } else {
+                        // Media is unsupported with centered large clock
+                        LargeClockCenter_NotifsAlign(
+                            notifAlignment =
+                                when (viewModel.shadeMode) {
+                                    ShadeMode.Dual -> {
+                                        if (viewModel.useDesktopStatusBar) Alignment.TopEnd
+                                        else Alignment.TopStart
+                                    }
+                                    ShadeMode.Split -> Alignment.TopEnd
+                                    else -> {
+                                        logger.wtf("WideLayout state is invalid")
+                                        Alignment.TopCenter
+                                    }
                                 }
-                                ShadeMode.Split -> Alignment.TopEnd
-                                else -> {
-                                    logger.wtf("WideLayout state is invalid")
-                                    Alignment.TopCenter
-                                }
-                            }
-                    )
+                        )
+                    }
                 }
                 scene(WideScenes.TwoColumn.LargeClock) {
                     when (viewModel.shadeMode) {
                         ShadeMode.Dual -> {
+                            // SomethingOS: portrait tablets get one column; landscape tablets
+                            // put the clock on the left, as desktop mode does (Android puts it
+                            // on the right with notifications on the left).
                             if (viewModel.useDesktopStatusBar) LargeClockStart_NotifsEnd_MediaEnd()
-                            else LargeClockEnd_NotifsStart_MediaStart()
+                            else if (isPortrait) SomethingClockAbove_NotifsBelow(largeClock = true)
+                            else LargeClockStart_NotifsEnd_MediaEnd()
                         }
                         // Media is unsupported with large clock in split shade mode
                         ShadeMode.Split -> LargeClockStart_NotifsEnd()
@@ -381,12 +402,44 @@ constructor(
                 scene(WideScenes.TwoColumn.SmallClock) {
                     when (viewModel.shadeMode) {
                         ShadeMode.Dual -> {
+                            // SomethingOS: as for the large clock above
                             if (viewModel.useDesktopStatusBar) SmallClockStart_NotifsEnd_MediaEnd()
-                            else SmallClockStart_NotifsStart_MediaStart()
+                            else if (isPortrait) SomethingClockAbove_NotifsBelow(largeClock = false)
+                            else SmallClockStart_NotifsEnd_MediaEnd()
                         }
                         ShadeMode.Split -> SmallClockStart_NotifsEnd_MediaStart()
                         else -> logger.wtf("WideLayout state is invalid")
                     }
+                }
+            }
+        }
+
+        /**
+         * SomethingOS: one centred column for tablets in portrait. The clock region takes its
+         * own height (SomethingOS clock faces wrap their content; other faces fill their region,
+         * so it's capped at half the screen), with media and notifications below it at the
+         * notification panel's width. The large clock stays large when notifications arrive.
+         */
+        @Composable
+        private fun LockscreenScope<ContentScope>.SomethingClockAbove_NotifsBelow(
+            largeClock: Boolean,
+            modifier: Modifier = Modifier,
+        ) {
+            val notificationWidth =
+                dimensionResource(R.dimen.shade_panel_width) -
+                    (dimensionResource(R.dimen.overlay_qs_layout_horizontal_padding) * 2)
+            val maxClockHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+            Column(
+                modifier = Modifier.fillMaxSize().then(modifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                LockscreenElement(
+                    if (largeClock) Region.Clock.Large else Region.Clock.Small,
+                    Modifier.fillMaxWidth().heightIn(max = maxClockHeight),
+                )
+                Column(Modifier.width(notificationWidth).weight(1f)) {
+                    MediaCarousel(Modifier.align(Alignment.CenterHorizontally))
+                    Notifications(aodAlignment = Alignment.TopCenter)
                 }
             }
         }
