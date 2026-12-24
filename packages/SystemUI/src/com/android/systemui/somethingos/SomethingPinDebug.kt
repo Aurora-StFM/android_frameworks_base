@@ -6,6 +6,7 @@
 package com.android.systemui.somethingos
 
 import android.os.SystemClock
+import android.os.SystemProperties
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,6 +23,28 @@ import androidx.compose.ui.layout.onGloballyPositioned
  * blur. Read with `adb logcat -s SomethingPinDebug`. Remove once that work is done.
  */
 private const val TAG = "SomethingPinDebug"
+
+/**
+ * Experiment switch: `adb shell setprop persist.somethingos.debug.pin_keep_lockscreen true`, then
+ * restart SystemUI. The lockscreen-to-PIN transition then doesn't fade or move the lock screen,
+ * which shows whether that fade is what hides the clock and widgets behind the PIN screen.
+ */
+fun somethingPinKeepLockscreen(): Boolean =
+    SystemProperties.getBoolean("persist.somethingos.debug.pin_keep_lockscreen", false)
+
+private val lastAlphaLog = longArrayOf(0L)
+private var lastAlphas = floatArrayOf(-1f, -1f)
+
+/** Logs the lock screen's own alpha (view model and content animation) when it changes. */
+fun somethingPinLogAlpha(viewModelAlpha: Float, contentAlpha: Float) {
+    val now = SystemClock.uptimeMillis()
+    val changed = viewModelAlpha != lastAlphas[0] || contentAlpha != lastAlphas[1]
+    if (changed && now - lastAlphaLog[0] > 250) {
+        lastAlphaLog[0] = now
+        lastAlphas = floatArrayOf(viewModelAlpha, contentAlpha)
+        Log.i(TAG, "lock screen alpha: view model $viewModelAlpha, content $contentAlpha")
+    }
+}
 
 @Composable
 fun Modifier.somethingPinDebug(name: String): Modifier {
