@@ -88,6 +88,8 @@ fun SomethingLockscreenWidgetGrid(
     modifier: Modifier = Modifier,
 ) {
     val items by widgets.widgets.collectAsState()
+    // App widget views are made again once the user has unlocked since boot
+    val unlocked by widgets.unlocked.collectAsState()
     // Load the layout again whenever the grid appears (picks up changes made with adb).
     LaunchedEffect(Unit) { widgets.refresh() }
     if (items.none { it.y + it.height <= rows }) return
@@ -99,7 +101,7 @@ fun SomethingLockscreenWidgetGrid(
         val cell = maxWidth / SomethingLockscreenWidgets.COLUMNS
         for (item in items) {
             if (item.y + item.height > rows) continue
-            key(item.key, item.appWidgetId) {
+            key(item.key, item.appWidgetId, unlocked) {
                 Box(
                     Modifier.offset(x = cell * item.x, y = cell * item.y)
                         .size(width = cell * item.width, height = cell * item.height)

@@ -20,6 +20,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.os.UserManager
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.util.Log
@@ -127,6 +128,15 @@ constructor(
             if (!value) reload()
         }
 
+    private val userManager: UserManager? = context.getSystemService(UserManager::class.java)
+    private val mutableUnlocked = MutableStateFlow(isUserUnlocked())
+    /**
+     * Whether the user has unlocked since boot. App widgets can't be shown before that (their
+     * storage is still encrypted); the grid keys its app widget views on this, so they're
+     * created once it becomes true.
+     */
+    val unlocked: StateFlow<Boolean> = mutableUnlocked.asStateFlow()
+
     private val mutableWidgets = MutableStateFlow<List<SomethingLockscreenWidget>>(emptyList())
     /** The widgets on the grid; empty means no grid (the lock screen looks as before). */
     val widgets: StateFlow<List<SomethingLockscreenWidget>> = mutableWidgets.asStateFlow()
@@ -162,6 +172,7 @@ constructor(
         context.registerReceiver(
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
+                    mutableUnlocked.value = isUserUnlocked()
                     reload()
                 }
             },
@@ -181,15 +192,20 @@ constructor(
         reload()
     }
 
-    /** Creates the view for an app widget; null if it isn't bound (yet). */
+    /**
+     * Creates the view for an app widget; null if it isn't bound (yet), or before the first
+     * unlock after boot, when the widget service refuses every call ([unlocked] then changes and
+     * the grid creates the view again).
+     */
     fun createAppWidgetView(viewContext: Context, widget: SomethingLockscreenWidget): View? {
         if (widget.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return null
-        val info = appWidgetManager?.getAppWidgetInfo(widget.appWidgetId) ?: return null
         return try {
+            val info = appWidgetManager?.getAppWidgetInfo(widget.appWidgetId) ?: return null
             val view: AppWidgetHostView = host.createView(viewContext, widget.appWidgetId, info)
             view.setInteractionHandler(interactionHandler)
             view
         } catch (e: RuntimeException) {
+            // IllegalStateException "User 0 must be unlocked for widgets to be available"
             Log.w(TAG, "Couldn't create the view for ${widget.target}", e)
             null
         }
@@ -213,7 +229,15 @@ constructor(
                 null
             }
 
+    private fun isUserUnlocked(): Boolean =
+        try {
+            userManager?.isUserUnlocked(userTracker.userHandle) ?: false
+        } catch (e: RuntimeException) {
+            false
+        }
+
     private fun reload() {
+        mutableUnlocked.value = isUserUnlocked()
         // This runs when the lock screen starts: never let a bad layout or a widget service
         // problem (for example before the first unlock) crash SystemUI.
         try {
