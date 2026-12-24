@@ -241,7 +241,8 @@ internal fun WidgetSizesSheet(
     onDragEnd: () -> Unit,
 ) {
     val pager = rememberPagerState(pageCount = { entry.sizes.size })
-    val previewCell = if (cellSize > 0.dp) minOf(cellSize, 96.dp) else 80.dp
+    // A 1 x 1 widget's side: the grid's, so the preview is the real size (smaller if huge)
+    val previewCell = if (cellSize > 0.dp) minOf(cellSize, 88.dp) else 72.dp
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         SheetTitle(entry.label, onBack = onBack)
         HorizontalPager(pager, modifier = Modifier.fillMaxWidth()) { page ->
@@ -266,12 +267,15 @@ internal fun WidgetSizesSheet(
                 Spacer(Modifier.height(20.dp))
                 var origin by remember { mutableStateOf(Offset.Zero) }
                 Box(
-                    Modifier.height(previewCell * 2)
+                    Modifier.height(previewCell * gridSpan(2))
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        Modifier.size(previewCell * size.width, previewCell * size.height)
+                        Modifier.size(
+                                previewCell * gridSpan(size.width),
+                                previewCell * gridSpan(size.height),
+                            )
                             .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
                             .pointerInput(entry, size) {
                                 detectDragGestures(
@@ -289,7 +293,6 @@ internal fun WidgetSizesSheet(
                                 )
                             }
                             .clickable { onAdd(size) }
-                            .padding(SomethingWidgetCellGap / 2)
                     ) {
                         EntryPreview(model, entry, size)
                     }

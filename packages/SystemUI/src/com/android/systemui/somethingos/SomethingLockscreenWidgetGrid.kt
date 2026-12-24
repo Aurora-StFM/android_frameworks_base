@@ -65,8 +65,25 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.plugins.qs.QSTile
 
-/** Space between widgets on the lock screen grid. */
-internal val SomethingWidgetCellGap = 12.dp
+/**
+ * The grid's proportions, measured on NothingOS (Phone (4a) Pro): the gap between widgets is a
+ * quarter of a 1 x 1 widget's side, and there's no margin round the outside, so the outer
+ * widgets line up with the clock and notifications. Sizes are in "sides" (a 1 x 1 widget).
+ */
+internal const val GAP_OF_SIDE = 0.25f
+
+/** How many sides [cells] cells take: the widgets plus the gaps between them. */
+internal fun gridSpan(cells: Int): Float = cells + (cells - 1) * GAP_OF_SIDE
+
+/** Width over height of a grid with [rows] rows. */
+internal fun gridAspect(rows: Int): Float =
+    gridSpan(SomethingLockscreenWidgets.COLUMNS) / gridSpan(rows)
+
+/** A 1 x 1 widget's side in a grid [width] wide. */
+internal fun gridSide(width: Dp): Dp = width / gridSpan(SomethingLockscreenWidgets.COLUMNS)
+
+/** From one cell's start to the next one's. */
+internal fun gridPitch(side: Dp): Dp = side * (1 + GAP_OF_SIDE)
 /** Outline width in AOD (NothingOS draws widgets as white outlines on black). */
 private val AodOutline = 1.5.dp
 
@@ -93,19 +110,15 @@ fun SomethingLockscreenWidgetGrid(
     // Load the layout again whenever the grid appears (picks up changes made with adb).
     LaunchedEffect(Unit) { widgets.refresh() }
     if (items.none { it.y + it.height <= rows }) return
-    BoxWithConstraints(
-        modifier
-            .fillMaxWidth()
-            .aspectRatio(SomethingLockscreenWidgets.COLUMNS.toFloat() / rows)
-    ) {
-        val cell = maxWidth / SomethingLockscreenWidgets.COLUMNS
+    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(gridAspect(rows))) {
+        val side = gridSide(maxWidth)
+        val pitch = gridPitch(side)
         for (item in items) {
             if (item.y + item.height > rows) continue
             key(item.key, item.appWidgetId, unlocked) {
                 Box(
-                    Modifier.offset(x = cell * item.x, y = cell * item.y)
-                        .size(width = cell * item.width, height = cell * item.height)
-                        .padding(SomethingWidgetCellGap / 2)
+                    Modifier.offset(x = pitch * item.x, y = pitch * item.y)
+                        .size(width = side * gridSpan(item.width), height = side * gridSpan(item.height))
                 ) {
                     SomethingWidgetCell(widgets, item, dozing)
                 }
@@ -319,8 +332,8 @@ private fun AodTileOutline(round: Boolean, dashed: Boolean) {
     }
 }
 
-/** A 1 x 1 or 2 x 1 Quick Settings widget's icon, as a share of its height. */
-private const val ICON_OF_SIDE = 0.34f
+/** A 1 x 1 or 2 x 1 Quick Settings widget's icon, as a share of its height (NothingOS: 0.3). */
+private const val ICON_OF_SIDE = 0.3f
 /** The 2 x 2 big circle's icon, as a share of its diameter. */
 private const val ICON_OF_BIG_CIRCLE = 0.2f
 /** Label sizes (sp per dp of the shorter side). */

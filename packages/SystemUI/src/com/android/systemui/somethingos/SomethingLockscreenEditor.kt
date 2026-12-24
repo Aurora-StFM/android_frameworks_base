@@ -211,15 +211,17 @@ fun SomethingLockscreenEditor(
     /** The cell a dragged widget's top left lands on, from the finger position. */
     fun dropCell(): Pair<Int, Int>? {
         if (gridBounds.isEmpty) return null
-        val cell = gridBounds.width / SomethingLockscreenWidgets.COLUMNS
-        val left = drag.centre.x - cell * drag.size.width / 2
-        val top = drag.centre.y - cell * drag.size.height / 2
+        // Sizes in pixels, in the grid's proportions (gridSpan / GAP_OF_SIDE)
+        val side = gridBounds.width / gridSpan(SomethingLockscreenWidgets.COLUMNS)
+        val pitch = side * (1 + GAP_OF_SIDE)
+        val left = drag.centre.x - side * gridSpan(drag.size.width) / 2
+        val top = drag.centre.y - side * gridSpan(drag.size.height) / 2
         val inside =
             drag.centre.x in gridBounds.left..gridBounds.right &&
                 drag.centre.y in gridBounds.top..gridBounds.bottom
         if (!inside) return null
-        val x = ((left - gridBounds.left) / cell).roundToInt()
-        val y = ((top - gridBounds.top) / cell).roundToInt()
+        val x = ((left - gridBounds.left) / pitch).roundToInt()
+        val y = ((top - gridBounds.top) / pitch).roundToInt()
         return x.coerceIn(0, SomethingLockscreenWidgets.COLUMNS - drag.size.width) to
             y.coerceIn(0, rows - drag.size.height)
     }
@@ -401,7 +403,8 @@ fun SomethingLockscreenEditor(
                                 entry = entry,
                                 cellSize =
                                     with(density) {
-                                        (gridBounds.width / SomethingLockscreenWidgets.COLUMNS)
+                                        (gridBounds.width /
+                                                gridSpan(SomethingLockscreenWidgets.COLUMNS))
                                             .toDp()
                                     },
                                 drag = drag,
@@ -431,10 +434,10 @@ fun SomethingLockscreenEditor(
 
         // The widget being dragged, under the finger
         if (drag.active) {
-            val cell = gridBounds.width / SomethingLockscreenWidgets.COLUMNS
-            if (cell > 0f) {
-                val widthPx = cell * drag.size.width
-                val heightPx = cell * drag.size.height
+            val side = gridBounds.width / gridSpan(SomethingLockscreenWidgets.COLUMNS)
+            if (side > 0f) {
+                val widthPx = side * gridSpan(drag.size.width)
+                val heightPx = side * gridSpan(drag.size.height)
                 Box(
                     Modifier.offset {
                             IntOffset(
@@ -443,7 +446,6 @@ fun SomethingLockscreenEditor(
                             )
                         }
                         .size(with(density) { widthPx.toDp() }, with(density) { heightPx.toDp() })
-                        .padding(SomethingWidgetCellGap / 2)
                         .graphicsLayer {
                             scaleX = 1.05f
                             scaleY = 1.05f
@@ -637,26 +639,36 @@ private fun GridFrame(
     onDragEnd: () -> Unit,
 ) {
     val removeLabel = stringResource(R.string.somethingos_ls_editor_remove_widget)
-    BoxWithConstraints(
+    // The frame sits a little outside the grid (NothingOS); the grid itself is where the lock
+    // screen draws it, at the lock screen's proportions.
+    Box(
         Modifier.fillMaxWidth()
-            .aspectRatio(SomethingLockscreenWidgets.COLUMNS.toFloat() / rows)
             .border(1.dp, EditorColours.Frame, FrameShape)
-            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onOpenWidgets,
             )
+            .padding(FrameInset)
     ) {
-        val cell = maxWidth / SomethingLockscreenWidgets.COLUMNS
-        // Faint cell lines, as on NothingOS
+    BoxWithConstraints(
+        Modifier.fillMaxWidth()
+            .aspectRatio(gridAspect(rows))
+            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
+    ) {
+        val side = gridSide(maxWidth)
+        val pitch = gridPitch(side)
+        // Faint cell lines down the middle of the gaps, as on NothingOS
         Canvas(Modifier.fillMaxSize()) {
-            val step = size.width / SomethingLockscreenWidgets.COLUMNS
+            val pitchPx = pitch.toPx()
+            val half = (pitch - side).toPx() / 2
             for (i in 1 until SomethingLockscreenWidgets.COLUMNS) {
-                drawLine(EditorColours.GridLine, Offset(step * i, 0f), Offset(step * i, size.height))
+                val x = pitchPx * i - half
+                drawLine(EditorColours.GridLine, Offset(x, 0f), Offset(x, size.height))
             }
             for (j in 1 until rows) {
-                drawLine(EditorColours.GridLine, Offset(0f, step * j), Offset(size.width, step * j))
+                val y = pitchPx * j - half
+                drawLine(EditorColours.GridLine, Offset(0f, y), Offset(size.width, y))
             }
         }
         // Where a dragged widget would land
@@ -671,9 +683,8 @@ private fun GridFrame(
                     ignore = drag.moving?.id,
                 )
             Box(
-                Modifier.offset(x = cell * dropCell.first, y = cell * dropCell.second)
-                    .size(cell * drag.size.width, cell * drag.size.height)
-                    .padding(SomethingWidgetCellGap / 2)
+                Modifier.offset(x = pitch * dropCell.first, y = pitch * dropCell.second)
+                    .size(side * gridSpan(drag.size.width), side * gridSpan(drag.size.height))
                     .clip(RoundedCornerShape(20.dp))
                     .background(if (fits) Color(0x40FFFFFF) else Color(0x40D71921))
             )
@@ -685,12 +696,15 @@ private fun GridFrame(
             key(item.id, widget.appWidgetId) {
                 var origin by remember { mutableStateOf(Offset.Zero) }
                 Box(
-                    Modifier.offset(x = cell * widget.x, y = cell * widget.y)
-                        .size(width = cell * widget.width, height = cell * widget.height)
+                    Modifier.offset(x = pitch * widget.x, y = pitch * widget.y)
+                        .size(
+                            width = side * gridSpan(widget.width),
+                            height = side * gridSpan(widget.height),
+                        )
                         .alpha(if (beingMoved) 0.25f else 1f)
                         .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
                 ) {
-                    Box(Modifier.fillMaxSize().padding(SomethingWidgetCellGap / 2)) {
+                    Box(Modifier.fillMaxSize()) {
                         SomethingWidgetCell(model.widgets, widget, clickable = false)
                     }
                     // Catches touches, so widgets don't open apps or toggle while editing;
@@ -724,6 +738,7 @@ private fun GridFrame(
                     // The red − (NothingOS)
                     Box(
                         Modifier.align(Alignment.TopStart)
+                            .offset((-6).dp, (-6).dp)
                             .size(26.dp)
                             .clip(CircleShape)
                             .background(EditorColours.Remove)
@@ -750,6 +765,7 @@ private fun GridFrame(
                 PlusGlyph(Modifier.size(28.dp), EditorColours.SecondaryText)
             }
         }
+    }
     }
 }
 
@@ -979,3 +995,5 @@ private val TopBarSpace = 88.dp
 private val ColumnWidth = 440.dp
 private val SheetWidth = 440.dp
 internal val FrameShape = RoundedCornerShape(20.dp)
+/** Space between the widget area's frame and the widgets. */
+private val FrameInset = 10.dp
