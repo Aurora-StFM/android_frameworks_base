@@ -5,6 +5,7 @@
 
 package com.android.systemui.somethingos
 
+import android.app.PendingIntent
 import android.bluetooth.BluetoothClass
 import android.content.Context
 import android.content.Intent
@@ -87,8 +88,10 @@ constructor(
             devices.add(
                 Bundle().apply {
                     putString(EXTRA_NAME, device.name)
+                    putString(EXTRA_ADDRESS, device.address)
                     putInt(EXTRA_LEVEL, battery)
                     putString(EXTRA_KIND, kindOf(device.btClass))
+                    putParcelable(EXTRA_DETAILS, detailsIntent(device.address))
                 }
             )
             if (devices.size == MAX_DEVICES) break
@@ -111,6 +114,27 @@ constructor(
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't send the battery levels to the widgets", e)
         }
+    }
+
+    /**
+     * Opens the device's page in Settings (Connected devices > the device). The widget app
+     * can't open it itself: the page needs BLUETOOTH_CONNECT, which SystemUI has, and a
+     * PendingIntent runs as the app that made it.
+     */
+    private fun detailsIntent(address: String): PendingIntent {
+        val args = Bundle().apply { putString("device_address", address) }
+        val intent =
+            Intent(DEVICE_DETAILS_ACTION)
+                .putExtra(":settings:show_fragment_args", args)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivityAsUser(
+            context,
+            address.hashCode(),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            null,
+            UserHandle.CURRENT,
+        )
     }
 
     private fun kindOf(btClass: BluetoothClass?): String =
@@ -136,5 +160,10 @@ constructor(
         const val EXTRA_DEVICES = "devices"
         const val EXTRA_NAME = "name"
         const val EXTRA_KIND = "kind"
+        const val EXTRA_ADDRESS = "address"
+        const val EXTRA_DETAILS = "details"
+        /** Settings' Bluetooth device page (as BluetoothKeyMissingReceiver in Settings opens it). */
+        private const val DEVICE_DETAILS_ACTION =
+            "com.android.settings.BLUETOOTH_DEVICE_DETAIL_SETTINGS"
     }
 }
