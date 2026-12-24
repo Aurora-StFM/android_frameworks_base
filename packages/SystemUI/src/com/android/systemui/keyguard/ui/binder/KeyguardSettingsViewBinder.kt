@@ -146,15 +146,14 @@ object KeyguardSettingsViewBinder {
     /**
      * Opens the lock screen editor after the device is unlocked by the user.
      *
-     * SomethingOS: our NothingOS-style editor ([SomethingLockscreenEditorActivity]) instead of the
-     * wallpaper picker. The animation starts from the whole screen, as the long-press no longer
-     * shows the pop-up this view is.
+     * SomethingOS: the "Customise lock screen" pop-up opens our NothingOS-style editor
+     * ([SomethingLockscreenEditorActivity]) instead of the wallpaper picker.
      */
     private fun navigateToLockScreenSettings(activityStarter: ActivityStarter, view: View) {
         activityStarter.postStartActivityDismissingKeyguard(
             SomethingLockscreenEditorActivity.intent(view.context),
             /* delay= */ 0,
-            /* animationController= */ null,
+            /* animationController= */ ActivityTransitionAnimator.Controller.fromView(view),
             /* customMessage= */ view.context.getString(R.string.somethingos_unlock_to_customise_ls),
         )
     }

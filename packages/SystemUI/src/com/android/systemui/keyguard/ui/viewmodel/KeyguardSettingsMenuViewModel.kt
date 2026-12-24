@@ -39,7 +39,8 @@ constructor(
 
     val icon: Icon = Icon.Resource(resId = R.drawable.ic_palette, contentDescription = null)
 
-    val text: Text = Text.Resource(res = R.string.lock_screen_settings)
+    // SomethingOS: "Customise lock screen" (British spelling, as NothingOS words it)
+    val text: Text = Text.Resource(res = R.string.somethingos_customise_lock_screen)
 
     val shouldAddClickListenerForA11y = accessibilityInteractor.isEnabled
 

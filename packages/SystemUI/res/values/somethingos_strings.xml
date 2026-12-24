@@ -58,6 +58,7 @@
         <item quantity="other"><xliff:g id="count" example="4">%1$d</xliff:g> apps are active</item>
     </plurals>
     <!-- Lock screen editor (long-press the lock screen). [CHAR LIMIT=NONE] -->
+    <string name="somethingos_customise_lock_screen">Customise lock screen</string>
     <string name="somethingos_unlock_to_customise_ls">Unlock to customise lock screen</string>
     <string name="somethingos_ls_editor_cancel">Cancel</string>
     <string name="somethingos_ls_editor_done">Done</string>
