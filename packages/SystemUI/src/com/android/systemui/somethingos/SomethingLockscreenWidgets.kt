@@ -33,6 +33,7 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.qs.QSTile
 import com.android.systemui.qs.QSHost
+import com.android.systemui.qs.tiles.base.shared.model.QSTileConfigProvider
 import com.android.systemui.res.R
 import com.android.systemui.settings.UserTracker
 import dagger.Lazy
@@ -112,6 +113,7 @@ constructor(
     private val userTracker: UserTracker,
     private val activityStarter: ActivityStarter,
     private val qsHost: Lazy<QSHost>,
+    private val tileConfigs: QSTileConfigProvider,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appWidgetManager: AppWidgetManager? =
@@ -533,7 +535,10 @@ constructor(
                 } ?: return@mapNotNull null
             try {
                 if (!tile.isAvailable) return@mapNotNull null
-                val label = tile.tileLabel?.toString()
+                // Some tiles (Auto-rotate) take their label from their state, which a new tile
+                // hasn't worked out yet; then the tile's fixed name, as Quick Settings' edit
+                // screen shows it
+                val label = tile.tileLabel?.toString()?.takeUnless { it.isBlank() } ?: fixedLabel(spec)
                 if (label.isNullOrBlank()) return@mapNotNull null
                 SomethingTileChoice(spec, label)
             } catch (e: RuntimeException) {
@@ -543,6 +548,19 @@ constructor(
             }
         }.sortedBy { it.label.lowercase() }
     }
+
+    /** A built-in tile's fixed name (QSTileConfigProvider), or null. */
+    private fun fixedLabel(spec: String): String? =
+        try {
+            if (!tileConfigs.hasConfig(spec)) {
+                null
+            } else {
+                val res = tileConfigs.getConfig(spec).uiConfig.labelRes
+                if (res == android.content.res.Resources.ID_NULL) null else context.getString(res)
+            }
+        } catch (e: RuntimeException) {
+            null
+        }
 
     /** A new tile of its own for [spec] (the caller destroys it), or null. */
     fun createTile(spec: String): QSTile? =
