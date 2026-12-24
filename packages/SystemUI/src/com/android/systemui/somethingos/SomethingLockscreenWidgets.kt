@@ -5,6 +5,7 @@
 
 package com.android.systemui.somethingos
 
+import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
@@ -143,12 +144,52 @@ constructor(
     /** The widgets on the grid; empty means no grid (the lock screen looks as before). */
     val widgets: StateFlow<List<SomethingLockscreenWidget>> = mutableWidgets.asStateFlow()
 
-    /** Opens app widget actions after unlocking. */
+    /**
+     * Opens app widget actions after unlocking, as on NothingOS: the unlock prompt first, then
+     * the action. (startPendingIntentDismissingKeyguard starts the activity first and dismisses
+     * the lock screen after; the unlock prompt didn't appear, so the opened screen waited
+     * behind the lock screen.)
+     */
     private val interactionHandler =
-        RemoteViews.InteractionHandler { _: View, pendingIntent: PendingIntent, _ ->
-            activityStarter.startPendingIntentDismissingKeyguard(pendingIntent)
+        RemoteViews.InteractionHandler { view: View, pendingIntent: PendingIntent, response ->
+            val fillIn = response.getLaunchOptions(view).first
+            activityStarter.dismissKeyguardThenExecute(
+                {
+                    val options =
+                        ActivityOptions.makeBasic()
+                            .setPendingIntentBackgroundActivityStartMode(
+                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                            )
+                    try {
+                        pendingIntent.send(context, 0, fillIn, null, null, null, options.toBundle())
+                    } catch (e: PendingIntent.CanceledException) {
+                        Log.w(TAG, "Widget action no longer available", e)
+                    }
+                    false
+                },
+                null,
+                /* afterKeyguardGone= */ true,
+            )
             true
         }
+
+    private val aodWidgets = mutableMapOf<Int, Boolean>()
+
+    /**
+     * Tells an app widget whether it's on the always-on display (the app widget option
+     * [OPTION_AOD]), so widgets that can (SomethingWidgets' battery pies) draw an AOD look.
+     * Only sent when it changes.
+     */
+    fun setAod(view: View, aod: Boolean) {
+        val id = (view as? AppWidgetHostView)?.appWidgetId ?: return
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID || aodWidgets[id] == aod) return
+        aodWidgets[id] = aod
+        try {
+            appWidgetManager?.updateAppWidgetOptions(id, Bundle().apply { putBoolean(OPTION_AOD, aod) })
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't tell widget $id about the AOD", e)
+        }
+    }
 
     init {
         context.contentResolver.registerContentObserver(
@@ -544,6 +585,8 @@ constructor(
     companion object {
         private const val TAG = "SomethingLockscreenWidgets"
         const val SETTING = "somethingos_lockscreen_widgets"
+        /** App widget option: true while on the always-on display (SomethingWidgets reads it). */
+        const val OPTION_AOD = "org.somethingos.widget.AOD"
         const val COLUMNS = 4
         /** Rows shown without "Expand widget area": the NothingOS 4 x 2 grid. */
         const val ROWS = 2

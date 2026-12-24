@@ -189,6 +189,7 @@ private fun AppWidgetCell(
             factory = { context -> widgets.createAppWidgetView(context, item) ?: View(context) },
             update = { view ->
                 widgets.setAppWidgetSize(view, widthDp, heightDp)
+                widgets.setAod(view, dozing)
                 view.setLayerType(
                     if (dozing) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE,
                     if (dozing) paint else null,
