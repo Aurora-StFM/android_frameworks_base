@@ -86,9 +86,14 @@ import com.android.systemui.somethingos.SomethingLockscreenLayout
 import com.android.systemui.somethingos.SomethingLockscreenWidgetGrid
 import com.android.systemui.somethingos.SomethingLockscreenWidgets
 import com.android.systemui.somethingos.SmallClockLine
-import com.android.systemui.somethingos.somethingPinDebug
 import com.google.errorprone.annotations.CompileTimeConstant
 import javax.inject.Inject
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 
 @SysUISingleton
 /** Provides a combined element for all lockscreen ui above the lock icon. */
@@ -467,10 +472,10 @@ constructor(
             maxHeight: Dp,
         ) {
             if (largeClock) {
-                // SomethingOS: (temporary) PIN screen logging
+                // SomethingOS: behind the PIN screen on tablets
                 LockscreenElement(
                     Region.Clock.Large,
-                    modifier.heightIn(max = maxHeight).somethingPinDebug("clock"),
+                    modifier.heightIn(max = maxHeight).somethingBehindPin(),
                 )
             } else {
                 val centred by somethingLockscreenLayout.smallClockCentred.collectAsState()
@@ -478,7 +483,7 @@ constructor(
                 SmallClockLine(
                     colour = colour?.let { Color(it) } ?: Color.White,
                     centred = centred,
-                    modifier = modifier.padding(top = 8.dp).somethingPinDebug("small clock"),
+                    modifier = modifier.padding(top = 8.dp).somethingBehindPin(),
                 )
             }
         }
@@ -493,9 +498,33 @@ constructor(
                 somethingLockscreenWidgets,
                 rows = SomethingLockscreenWidgets.rows(expanded),
                 dozing = viewModel.isDozing,
-                // SomethingOS: (temporary) PIN screen logging
-                modifier = modifier.somethingPinDebug("widgets"),
+                // SomethingOS: behind the PIN screen on tablets
+                modifier = modifier.somethingBehindPin(),
             )
+        }
+
+        /**
+         * SomethingOS: the clock and widgets while the PIN screen opens, on tablets, as on
+         * NothingOS: in landscape they stay in place and blur (the pad is on the other half); in
+         * portrait they slide up out of view and fade. The window blur only reaches the
+         * wallpaper, so they need a blur of their own. Phones keep Android's fade.
+         */
+        @Composable
+        private fun Modifier.somethingBehindPin(): Modifier {
+            val configuration = LocalConfiguration.current
+            if (configuration.smallestScreenWidthDp < 600) return this
+            val progress by somethingLockscreenLayout.bouncerProgress.collectAsState()
+            return if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                if (progress <= 0f) this
+                else this.blur(SomethingPinBlur * progress, BlurredEdgeTreatment.Unbounded)
+            } else {
+                var bottom by remember { mutableFloatStateOf(0f) }
+                this.onGloballyPositioned { bottom = it.boundsInWindow().bottom }
+                    .graphicsLayer {
+                        translationY = -bottom * progress
+                        alpha = 1f - progress
+                    }
+            }
         }
 
         /** SomethingOS: less space under the small clock line than under the big clock. */
@@ -791,6 +820,8 @@ constructor(
         val SomethingClockToNotificationsGap = 32.dp
         /** SomethingOS: gap between the small clock line and the widgets (Expand widget area). */
         val SomethingSmallClockToWidgetsGap = 16.dp
+        /** SomethingOS: blur of the clock and widgets behind the tablet PIN screen. */
+        val SomethingPinBlur = 24.dp
         /** SomethingOS: the widget grid's width in the landscape left column. */
         val SomethingWidgetGridLandscapeWidth = 440.dp
 

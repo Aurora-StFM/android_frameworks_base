@@ -56,7 +56,6 @@ import kotlin.math.min
 import kotlinx.coroutines.flow.first
 import platform.test.motion.compose.values.MotionTestValueKey
 import platform.test.motion.compose.values.motionTestValues
-import com.android.systemui.somethingos.somethingPinLogAlpha
 
 /**
  * Renders the content of the lockscreen.
@@ -159,11 +158,7 @@ class LockscreenContent(
                 LockscreenElementKeys.Root,
                 modifier
                     .sysuiResTag("keyguard_root_view")
-                    .graphicsLayer {
-                        alpha = min(viewModel.alpha, contentAlphaAnimatable.value)
-                        // SomethingOS: (temporary) PIN screen logging
-                        somethingPinLogAlpha(viewModel.alpha, contentAlphaAnimatable.value)
-                    }
+                    .graphicsLayer { alpha = min(viewModel.alpha, contentAlphaAnimatable.value) }
                     .motionTestValues {
                         LockscreenElementKeys.Root.currentAlpha()?.let { alpha ->
                             alpha exportAs LockscreenContentMotionTestKeys.Alpha

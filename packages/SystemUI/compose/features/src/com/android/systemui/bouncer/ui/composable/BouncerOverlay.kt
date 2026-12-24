@@ -53,6 +53,7 @@ import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
+import androidx.compose.ui.platform.LocalConfiguration
 
 object Bouncer {
     object Elements {
@@ -155,11 +156,16 @@ private fun ContentScope.BouncerOverlay(
 
 @Composable
 private fun Background(modifier: Modifier, color: Color, isContainerized: Boolean) {
+    // SomethingOS: lighter on tablets, so the lock screen's clock and widgets (blurred by
+    // somethingBehindPin) stay visible behind the PIN pad, as on NothingOS; the shade panel colour
+    // over its scrim hid them
+    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val backgroundColor = if (tablet) color.copy(alpha = color.alpha * 0.4f) else color
     Box(
         modifier
             .fillMaxSize()
             .background(
-                color = color,
+                color = backgroundColor,
                 shape = if (isContainerized) MaterialTheme.shapes.extraLarge else RectangleShape,
             )
     )

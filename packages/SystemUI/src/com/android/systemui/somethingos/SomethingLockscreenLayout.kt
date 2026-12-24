@@ -22,6 +22,16 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.android.compose.animation.scene.ObservableTransitionState
+import com.android.systemui.scene.domain.interactor.SceneInteractor
+import com.android.systemui.scene.shared.model.Overlays
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 /**
  * The SomethingOS lock screen's layout options. Each is a per-user setting, set from Settings >
@@ -47,8 +57,37 @@ constructor(
     @Application private val context: Context,
     private val userTracker: UserTracker,
     private val bouncerRepository: Lazy<BouncerRepository>,
+    private val sceneInteractor: Lazy<SceneInteractor>,
+    @Application private val applicationScope: CoroutineScope,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * How far the PIN screen (the bouncer overlay) is open, 0 to 1, following its transition
+     * (including a swipe). On tablets the clock and widgets stay behind it, blurred in landscape,
+     * sliding up in portrait (LockscreenUpperRegionElementProvider), as on NothingOS.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val bouncerProgress: StateFlow<Float> by lazy {
+        @Suppress("DEPRECATION")
+        sceneInteractor
+            .get()
+            .transitionStateFlow
+            .flatMapLatest { state ->
+                when {
+                    state is ObservableTransitionState.Idle ->
+                        flowOf(if (Overlays.Bouncer in state.currentOverlays) 1f else 0f)
+                    state is ObservableTransitionState.Transition &&
+                        state.isTransitioning(to = Overlays.Bouncer) -> state.progress
+                    state is ObservableTransitionState.Transition &&
+                        state.isTransitioning(from = Overlays.Bouncer) ->
+                        state.progress.map { 1f - it }
+                    else -> flowOf(0f)
+                }
+            }
+            .map { it.coerceIn(0f, 1f) }
+            .stateIn(applicationScope, SharingStarted.Eagerly, 0f)
+    }
     private val mutableInverted = MutableStateFlow(false)
     val inverted: StateFlow<Boolean> = mutableInverted.asStateFlow()
     private val mutableExpanded = MutableStateFlow(false)
