@@ -20,6 +20,7 @@ package com.android.systemui.keyguard.ui.binder
 import android.graphics.Rect
 import android.util.TypedValue
 import android.view.View
+import com.android.systemui.somethingos.SomethingLockscreenEditorActivity
 import android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED
 import android.widget.TextView
 import androidx.core.view.isVisible
@@ -142,13 +143,19 @@ object KeyguardSettingsViewBinder {
         return disposableHandle
     }
 
-    /** Opens the wallpaper picker screen after the device is unlocked by the user. */
+    /**
+     * Opens the lock screen editor after the device is unlocked by the user.
+     *
+     * SomethingOS: our NothingOS-style editor ([SomethingLockscreenEditorActivity]) instead of the
+     * wallpaper picker. The animation starts from the whole screen, as the long-press no longer
+     * shows the pop-up this view is.
+     */
     private fun navigateToLockScreenSettings(activityStarter: ActivityStarter, view: View) {
         activityStarter.postStartActivityDismissingKeyguard(
-            WallpaperPickerIntentUtils.getIntent(view.context, LAUNCH_SOURCE_KEYGUARD),
+            SomethingLockscreenEditorActivity.intent(view.context),
             /* delay= */ 0,
-            /* animationController= */ ActivityTransitionAnimator.Controller.fromView(view),
-            /* customMessage= */ view.context.getString(R.string.keyguard_unlock_to_customize_ls),
+            /* animationController= */ null,
+            /* customMessage= */ view.context.getString(R.string.somethingos_unlock_to_customise_ls),
         )
     }
 

@@ -24,13 +24,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The SomethingOS lock screen's layout options (Settings > Lock screen, the Settings fork).
+ * The SomethingOS lock screen's layout options. Each is a per-user setting, set from Settings >
+ * Lock screen (the Settings fork) or the lock screen editor ([SomethingLockscreenEditorActivity]).
  *
- * [inverted]: the landscape tablet lock screen mirrored, with the clock and widgets on the right
- * and notifications and the PIN pad on the left. By default (SomethingOS's design) the clock and
- * widgets are on the left and notifications and the PIN pad on the right. The PIN pad's side is
- * Android's [Settings.Global.ONE_HANDED_KEYGUARD_SIDE], kept in step here; the bouncer ignores
- * double-taps that would move it.
+ * - [inverted]: the landscape tablet lock screen mirrored, with the clock and widgets on the right
+ *   and notifications and the PIN pad on the left. By default (SomethingOS's design) the clock and
+ *   widgets are on the left and notifications and the PIN pad on the right. The PIN pad's side is
+ *   Android's [Settings.Global.ONE_HANDED_KEYGUARD_SIDE], kept in step here; the bouncer ignores
+ *   double-taps that would move it.
+ * - [expanded]: NothingOS's "Expand widget area": the small clock line instead of the big clock,
+ *   and [SomethingLockscreenWidgets.ROWS_EXPANDED] rows of widgets. This is Android's own
+ *   [Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK] set to 0 (small clock only), so the rest of
+ *   SystemUI agrees on the clock size.
+ * - [expandedLandscape]: tablets only, the same in landscape only, so landscape can show more
+ *   widgets while portrait keeps the big clock.
+ * - [smallClockCentred]: the small clock line centred over the widgets instead of on the left.
  */
 @SysUISingleton
 class SomethingLockscreenLayout
@@ -41,20 +49,36 @@ constructor(
     private val bouncerRepository: Lazy<BouncerRepository>,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val mutableInverted = MutableStateFlow(readInverted())
+    private val mutableInverted = MutableStateFlow(false)
     val inverted: StateFlow<Boolean> = mutableInverted.asStateFlow()
+    private val mutableExpanded = MutableStateFlow(false)
+    val expanded: StateFlow<Boolean> = mutableExpanded.asStateFlow()
+    private val mutableExpandedLandscape = MutableStateFlow(false)
+    val expandedLandscape: StateFlow<Boolean> = mutableExpandedLandscape.asStateFlow()
+    private val mutableSmallClockCentred = MutableStateFlow(false)
+    val smallClockCentred: StateFlow<Boolean> = mutableSmallClockCentred.asStateFlow()
 
     init {
-        context.contentResolver.registerContentObserver(
-            Settings.Secure.getUriFor(SETTING_INVERTED),
-            false,
+        val observer =
             object : ContentObserver(mainHandler) {
                 override fun onChange(selfChange: Boolean) {
                     refresh()
                 }
-            },
-            UserHandle.USER_ALL,
-        )
+            }
+        for (name in
+            listOf(
+                SETTING_INVERTED,
+                SETTING_EXPANDED_LANDSCAPE,
+                SETTING_SMALL_CLOCK_CENTRED,
+                Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK,
+            )) {
+            context.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(name),
+                false,
+                observer,
+                UserHandle.USER_ALL,
+            )
+        }
         userTracker.addCallback(
             object : UserTracker.Callback {
                 override fun onUserChanged(newUser: Int, userContext: Context) {
@@ -63,25 +87,63 @@ constructor(
             },
             context.mainExecutor,
         )
+        refreshValues()
         mainHandler.post { refresh() }
     }
 
-    /** Reads the setting again; the lock screen calls this when it appears. */
+    /** Reads the settings again; the lock screen calls this when it appears. */
     fun refresh() {
-        mutableInverted.value = readInverted()
+        refreshValues()
         applyBouncerSide()
     }
 
-    private fun readInverted(): Boolean =
+    private fun refreshValues() {
+        mutableInverted.value = readInt(SETTING_INVERTED, 0) != 0
+        // Same default as KeyguardClockRepository
+        val clockDefault =
+            context.resources.getInteger(
+                com.android.internal.R.integer.config_doublelineClockDefault
+            )
+        mutableExpanded.value =
+            readInt(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK, clockDefault) == 0
+        mutableExpandedLandscape.value = readInt(SETTING_EXPANDED_LANDSCAPE, 0) != 0
+        mutableSmallClockCentred.value = readInt(SETTING_SMALL_CLOCK_CENTRED, 0) != 0
+    }
+
+    /** Whether the widget area is expanded in the current orientation. */
+    fun isExpanded(landscapeTablet: Boolean): Boolean =
+        mutableExpanded.value || (landscapeTablet && mutableExpandedLandscape.value)
+
+    /** Saves the editor's choices (on Done). */
+    fun save(expanded: Boolean, expandedLandscape: Boolean, smallClockCentred: Boolean) {
+        val resolver = context.contentResolver
+        val user = userTracker.userId
+        Settings.Secure.putIntForUser(
+            resolver,
+            Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK,
+            if (expanded) 0 else 1,
+            user,
+        )
+        Settings.Secure.putIntForUser(
+            resolver,
+            SETTING_EXPANDED_LANDSCAPE,
+            if (expandedLandscape) 1 else 0,
+            user,
+        )
+        Settings.Secure.putIntForUser(
+            resolver,
+            SETTING_SMALL_CLOCK_CENTRED,
+            if (smallClockCentred) 1 else 0,
+            user,
+        )
+        refreshValues()
+    }
+
+    private fun readInt(name: String, default: Int): Int =
         try {
-            Settings.Secure.getIntForUser(
-                context.contentResolver,
-                SETTING_INVERTED,
-                0,
-                userTracker.userId,
-            ) != 0
+            Settings.Secure.getIntForUser(context.contentResolver, name, default, userTracker.userId)
         } catch (e: RuntimeException) {
-            false
+            default
         }
 
     private fun applyBouncerSide() {
@@ -100,5 +162,7 @@ constructor(
         private const val TAG = "SomethingLockscreenLayout"
         /** Must match LockscreenInvertedPreferenceController.SETTING in the Settings fork. */
         const val SETTING_INVERTED = "somethingos_lockscreen_inverted"
+        const val SETTING_EXPANDED_LANDSCAPE = "somethingos_lockscreen_expand_landscape"
+        const val SETTING_SMALL_CLOCK_CENTRED = "somethingos_lockscreen_small_clock_centred"
     }
 }

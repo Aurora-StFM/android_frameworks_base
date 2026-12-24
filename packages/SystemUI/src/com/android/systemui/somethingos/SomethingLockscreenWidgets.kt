@@ -14,12 +14,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.util.Log
 import android.util.SizeF
 import android.view.View
@@ -29,6 +31,7 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.qs.QSTile
 import com.android.systemui.qs.QSHost
+import com.android.systemui.res.R
 import com.android.systemui.settings.UserTracker
 import dagger.Lazy
 import javax.inject.Inject
@@ -57,6 +60,28 @@ data class SomethingLockscreenWidget(
     }
 }
 
+/** A widget size in grid cells. */
+data class SomethingWidgetSize(val width: Int, val height: Int)
+
+/** Shapes the AOD outline follows (SomethingWidgets' meta-data `org.somethingos.widget.shape`). */
+enum class SomethingWidgetShape {
+    SQUARE,
+    CIRCLE,
+}
+
+/** One SomethingWidgets provider, as offered by the editor's Widgets sheet. */
+data class SomethingWidgetProvider(
+    val provider: ComponentName,
+    val label: String,
+    val description: String,
+    val sizes: List<SomethingWidgetSize>,
+    val shape: SomethingWidgetShape,
+    val previewLayout: Int,
+)
+
+/** A Quick Settings tile the Quick settings widget can show. */
+data class SomethingTileChoice(val spec: String, val label: String)
+
 /**
  * The SomethingOS lock screen widgets (docs/design/widgets.md in the vendor repo): a 4-column
  * grid under the clock, NothingOS style, with widgets at fixed cells.
@@ -67,8 +92,8 @@ data class SomethingLockscreenWidget(
  * app:org.somethingos.widgets/.DotClockWidget@0,0,2,2;tile:flashlight@2,0,1,1
  * ```
  * `kind:target@column,row,width,height`. App widgets get `#id` after the provider once SystemUI
- * has bound them. Until the edit screen exists, widgets are placed with
- * `adb shell settings put secure somethingos_lockscreen_widgets '…'`.
+ * has bound them. The lock screen editor ([SomethingLockscreenEditorActivity]) writes it; it can
+ * also be set with `adb shell settings put secure somethingos_lockscreen_widgets '…'`.
  *
  * App widgets are hosted here (an [AppWidgetHost]); only SomethingOS's own widgets
  * ([ALLOWED_PACKAGE]) are allowed, as NothingOS only offers its own. Tapping one asks to unlock
@@ -90,6 +115,17 @@ constructor(
     private val host = AppWidgetHost(context, APP_WIDGET_HOST_ID)
     private var hostListening = false
     private val tiles = mutableMapOf<String, QSTile>()
+    private val shapes = mutableMapOf<ComponentName, SomethingWidgetShape>()
+
+    /**
+     * True while the editor is open. Its draft can hold widgets that aren't saved yet, so loading
+     * the saved layout mustn't delete app widget ids or tiles the setting doesn't mention.
+     */
+    var editing = false
+        set(value) {
+            field = value
+            if (!value) reload()
+        }
 
     private val mutableWidgets = MutableStateFlow<List<SomethingLockscreenWidget>>(emptyList())
     /** The widgets on the grid; empty means no grid (the lock screen looks as before). */
@@ -205,7 +241,12 @@ constructor(
             )
         }
 
-        // Forget app widgets and tiles that are no longer on the grid.
+        // Forget app widgets and tiles that are no longer on the grid (not while editing: the
+        // editor's draft uses some that aren't saved yet).
+        if (editing) {
+            startListeningIfNeeded(bound)
+            return
+        }
         val usedIds = bound.map { it.appWidgetId }.toSet()
         try {
             host.appWidgetIds.filter { it !in usedIds }.forEach { host.deleteAppWidgetId(it) }
@@ -221,18 +262,188 @@ constructor(
                 it.kind == SomethingLockscreenWidget.KIND_APP &&
                     it.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
             }
-        try {
-            if (hasAppWidgets && !hostListening) {
-                host.startListening()
-                hostListening = true
-            } else if (!hasAppWidgets && hostListening) {
+        if (hasAppWidgets) {
+            startListeningIfNeeded(bound)
+        } else if (hostListening) {
+            try {
                 host.stopListening()
-                hostListening = false
+            } catch (e: IllegalStateException) {
+                // Not unlocked yet
             }
+            hostListening = false
+        }
+    }
+
+    private fun startListeningIfNeeded(widgets: List<SomethingLockscreenWidget>) {
+        if (hostListening) return
+        if (!editing && widgets.none { it.kind == SomethingLockscreenWidget.KIND_APP }) return
+        try {
+            host.startListening()
+            hostListening = true
         } catch (e: IllegalStateException) {
             // Not unlocked yet; started on the next load.
         }
     }
+
+    // ---- For the editor -------------------------------------------------------------------
+
+    /** The saved layout, as the editor starts from it. */
+    fun savedWidgets(): List<SomethingLockscreenWidget> = mutableWidgets.value
+
+    /** Saves the editor's layout (on Done); the lock screen picks it up from the setting. */
+    fun save(widgets: List<SomethingLockscreenWidget>) {
+        Settings.Secure.putStringForUser(
+            context.contentResolver,
+            SETTING,
+            format(widgets),
+            userTracker.userId,
+        )
+        mutableWidgets.value = widgets
+    }
+
+    /**
+     * Binds a new app widget for [provider], so the editor can show it live. Returns its id, or
+     * [AppWidgetManager.INVALID_APPWIDGET_ID] if it couldn't be bound.
+     */
+    fun bindNew(provider: ComponentName): Int {
+        val manager = appWidgetManager ?: return AppWidgetManager.INVALID_APPWIDGET_ID
+        return try {
+            val id = host.allocateAppWidgetId()
+            if (manager.bindAppWidgetIdIfAllowed(id, provider)) {
+                startListeningIfNeeded(emptyList())
+                id
+            } else {
+                host.deleteAppWidgetId(id)
+                AppWidgetManager.INVALID_APPWIDGET_ID
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't bind $provider", e)
+            AppWidgetManager.INVALID_APPWIDGET_ID
+        }
+    }
+
+    /** Lets go of an app widget the editor bound but won't keep (removed, or Cancel). */
+    fun release(appWidgetId: Int) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        try {
+            host.deleteAppWidgetId(appWidgetId)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't delete app widget $appWidgetId", e)
+        }
+    }
+
+    /** SomethingWidgets' providers, for the Widgets sheet. */
+    fun providers(): List<SomethingWidgetProvider> {
+        val manager = appWidgetManager ?: return emptyList()
+        val pm = context.packageManager
+        return try {
+            manager
+                .getInstalledProvidersForPackage(ALLOWED_PACKAGE, userTracker.userHandle)
+                .map { info ->
+                    val meta = receiverMetaData(info.provider)
+                    val sizes =
+                        parseSizes(meta?.getString(META_SIZES))
+                            ?: listOf(
+                                SomethingWidgetSize(
+                                    info.targetCellWidth.coerceIn(1, 2),
+                                    info.targetCellHeight.coerceIn(1, 2),
+                                )
+                            )
+                    SomethingWidgetProvider(
+                        provider = info.provider,
+                        label = info.loadLabel(pm),
+                        description = info.loadDescription(context)?.toString().orEmpty(),
+                        sizes = sizes,
+                        shape = shapeOf(meta?.getString(META_SHAPE)),
+                        previewLayout = info.previewLayout.takeIf { it != 0 } ?: info.initialLayout,
+                    )
+                }
+                .sortedBy { it.label }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't list the widgets", e)
+            emptyList()
+        }
+    }
+
+    /** The shape of a SomethingWidgets widget, for the AOD outline. */
+    fun shape(provider: String): SomethingWidgetShape {
+        val component = ComponentName.unflattenFromString(provider) ?: return SomethingWidgetShape.SQUARE
+        return shapes.getOrPut(component) {
+            shapeOf(receiverMetaData(component)?.getString(META_SHAPE))
+        }
+    }
+
+    private fun receiverMetaData(component: ComponentName): Bundle? =
+        try {
+            context.packageManager
+                .getReceiverInfo(component, PackageManager.ComponentInfoFlags.of(
+                    PackageManager.GET_META_DATA.toLong()))
+                .metaData
+        } catch (e: PackageManager.NameNotFoundException) {
+            null
+        }
+
+    /**
+     * Every Quick Settings tile a Quick settings widget can show, as in NothingOS: Android's own
+     * tiles, the ones in Quick Settings now, and every app's tile service. Creating a tile to
+     * read its label is cheap. (The sheet shows each one's icon with a tile of its own, from
+     * [createTile], as icons are only known once a tile has refreshed its state.)
+     */
+    fun tileChoices(): List<SomethingTileChoice> {
+        val host = qsHost.get()
+        val specs = LinkedHashSet<String>()
+        context.getString(R.string.quick_settings_tiles_stock)
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .forEach { specs.add(it) }
+        try {
+            specs.addAll(host.specs)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't read the Quick Settings tiles", e)
+        }
+        val pm = context.packageManager
+        val services =
+            try {
+                pm.queryIntentServicesAsUser(
+                    Intent(TileService.ACTION_QS_TILE),
+                    PackageManager.ResolveInfoFlags.of(0),
+                    userTracker.userId,
+                )
+            } catch (e: RuntimeException) {
+                emptyList()
+            }
+        for (info in services) {
+            val component = ComponentName(info.serviceInfo.packageName, info.serviceInfo.name)
+            specs.add("custom(${component.flattenToShortString()})")
+        }
+        return specs.mapNotNull { spec ->
+            val tile =
+                try {
+                    host.createTile(spec)
+                } catch (e: RuntimeException) {
+                    null
+                } ?: return@mapNotNull null
+            try {
+                if (!tile.isAvailable) return@mapNotNull null
+                val label = tile.tileLabel?.toString()
+                if (label.isNullOrBlank()) return@mapNotNull null
+                SomethingTileChoice(spec, label)
+            } catch (e: RuntimeException) {
+                null
+            } finally {
+                tile.destroy()
+            }
+        }.sortedBy { it.label.lowercase() }
+    }
+
+    /** A new tile of its own for [spec] (the caller destroys it), or null. */
+    fun createTile(spec: String): QSTile? =
+        try {
+            qsHost.get().createTile(spec)
+        } catch (e: RuntimeException) {
+            null
+        }
 
     private fun bindIfNeeded(widget: SomethingLockscreenWidget): SomethingLockscreenWidget {
         if (widget.kind != SomethingLockscreenWidget.KIND_APP) return widget
@@ -270,6 +481,35 @@ constructor(
         const val COLUMNS = 4
         /** Rows shown without "Expand widget area": the NothingOS 4 x 2 grid. */
         const val ROWS = 2
+        /** Rows with "Expand widget area" on (NothingOS: 4 x 4 under the small clock line). */
+        const val ROWS_EXPANDED = 4
+        /** The Quick settings widget's sizes, as in NothingOS. */
+        val TILE_SIZES =
+            listOf(
+                SomethingWidgetSize(1, 1),
+                SomethingWidgetSize(2, 1),
+                SomethingWidgetSize(2, 2),
+            )
+        /** SomethingWidgets meta-data: sizes offered ("2x2,1x2") and the shape (AOD outline). */
+        private const val META_SIZES = "org.somethingos.widget.sizes"
+        private const val META_SHAPE = "org.somethingos.widget.shape"
+
+        fun rows(expanded: Boolean) = if (expanded) ROWS_EXPANDED else ROWS
+
+        private fun parseSizes(text: String?): List<SomethingWidgetSize>? =
+            text
+                ?.split(',')
+                ?.mapNotNull { size ->
+                    val parts = size.trim().split('x')
+                    val width = parts.getOrNull(0)?.toIntOrNull()
+                    val height = parts.getOrNull(1)?.toIntOrNull()
+                    if (width in 1..2 && height in 1..2) SomethingWidgetSize(width!!, height!!)
+                    else null
+                }
+                ?.takeIf { it.isNotEmpty() }
+
+        private fun shapeOf(text: String?) =
+            if (text == "circle") SomethingWidgetShape.CIRCLE else SomethingWidgetShape.SQUARE
         /** Only SomethingOS's own widgets, as NothingOS only offers its own. */
         const val ALLOWED_PACKAGE = "org.somethingos.widgets"
         /** Not the glanceable hub's (116). */

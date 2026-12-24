@@ -1136,6 +1136,18 @@
             android:exported="false">
         </activity>
 
+        <!-- SomethingOS: the NothingOS-style lock screen editor (widgets, clock face, shortcuts,
+             wallpaper), opened by long-pressing the lock screen, after unlocking. -->
+        <activity android:name=".somethingos.SomethingLockscreenEditorActivity"
+            android:theme="@style/Theme.SomethingLockscreenEditor"
+            android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.android.systemui.somethingos.lockscreeneditor"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:showForAllUsers="true"
+            android:exported="false" />
+
         <!-- Contextual setup activity for dreams/screensavers. -->
         <activity
             android:name=".dreams.ui.activity.DreamSetupActivity"

@@ -209,6 +209,13 @@ constructor(
             return
         }
 
+        // SomethingOS: as on NothingOS, a long-press goes straight to the lock screen editor
+        // (after unlocking) instead of showing the "Customise lock screen" pop-up first.
+        if (SOMETHING_LONG_PRESS_OPENS_EDITOR) {
+            logger.log(LogEvents.LOCK_SCREEN_LONG_PRESS_POPUP_CLICKED)
+            showSettings()
+            return
+        }
         showMenu()
     }
 
@@ -359,3 +366,6 @@ constructor(
         @VisibleForTesting const val DEFAULT_POPUP_AUTO_HIDE_TIMEOUT_MS = 5000L
     }
 }
+
+/** SomethingOS: long-press opens the lock screen editor directly (see [onLongPress]). */
+private const val SOMETHING_LONG_PRESS_OPENS_EDITOR = true

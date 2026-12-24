@@ -57,4 +57,36 @@
         <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> app is active</item>
         <item quantity="other"><xliff:g id="count" example="4">%1$d</xliff:g> apps are active</item>
     </plurals>
+    <!-- Lock screen editor (long-press the lock screen). [CHAR LIMIT=NONE] -->
+    <string name="somethingos_unlock_to_customise_ls">Unlock to customise lock screen</string>
+    <string name="somethingos_ls_editor_cancel">Cancel</string>
+    <string name="somethingos_ls_editor_done">Done</string>
+    <string name="somethingos_ls_editor_remove_widget">Remove widget</string>
+    <string name="somethingos_ls_editor_widgets">Widgets</string>
+    <string name="somethingos_ls_editor_expand">Expand widget area</string>
+    <string name="somethingos_ls_editor_expand_landscape">Expand widget area in landscape</string>
+    <string name="somethingos_ls_editor_no_space">Not enough space, please remove a widget first.</string>
+    <!-- Size of a widget in grid cells: columns × rows, e.g. "2 × 1" -->
+    <string name="somethingos_ls_editor_size"><xliff:g id="width" example="2">%1$d</xliff:g> × <xliff:g id="height" example="1">%2$d</xliff:g></string>
+    <string name="somethingos_ls_editor_drag_hint">Drag into the widget area, or tap to add</string>
+    <string name="somethingos_ls_editor_qs_widget">Quick settings widget</string>
+    <string name="somethingos_ls_editor_qs_widget_description">Any Quick Settings tile, working without unlocking</string>
+    <string name="somethingos_ls_editor_qs_size_icon">Icon</string>
+    <string name="somethingos_ls_editor_qs_size_pill">Icon and name</string>
+    <string name="somethingos_ls_editor_qs_size_big">Large icon and name</string>
+    <string name="somethingos_ls_editor_clock_face">Clock face</string>
+    <string name="somethingos_ls_editor_clock_start">Clock on the left</string>
+    <string name="somethingos_ls_editor_clock_centre">Clock centred</string>
+    <string name="somethingos_ls_editor_colour_default">Default colour</string>
+    <string name="somethingos_ls_editor_shortcuts">Shortcuts</string>
+    <string name="somethingos_ls_editor_shortcut_none">None</string>
+    <string name="somethingos_ls_editor_already_in_use">Already in use</string>
+    <string name="somethingos_ls_editor_wallpaper_gallery">Wallpaper gallery</string>
+    <string name="somethingos_ls_editor_wallpaper_current">Current</string>
+    <string name="somethingos_ls_editor_wallpaper_photos">My photos</string>
+    <string name="somethingos_ls_editor_wallpaper_colours">Colours</string>
+    <string name="somethingos_ls_editor_close">Close</string>
+    <string name="somethingos_ls_editor_effects">Wallpaper effects</string>
+    <string name="somethingos_ls_editor_depth">Depth (Beta)</string>
+    <string name="somethingos_ls_editor_no_effect">No effect</string>
 </resources>

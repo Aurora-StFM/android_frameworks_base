@@ -6,12 +6,17 @@
 package com.android.systemui.somethingos
 
 import android.content.res.ColorStateList
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
 import android.service.quicksettings.Tile
 import android.view.View
 import android.widget.ImageView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -43,38 +48,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.plugins.qs.QSTile
 
 /** Space between widgets on the lock screen grid. */
-private val CellGap = 12.dp
-/** The grid never grows past this many rows (Expand widget area comes later). */
-private const val MAX_ROWS = 6
+internal val SomethingWidgetCellGap = 12.dp
+/** Outline width in AOD (NothingOS draws widgets as white outlines on black). */
+private val AodOutline = 1.5.dp
 
 /**
  * The SomethingOS lock screen widget grid: [SomethingLockscreenWidgets.COLUMNS] square cells
- * across [modifier]'s width, at least [SomethingLockscreenWidgets.ROWS] rows. Draws nothing (and
+ * across [modifier]'s width and [rows] rows ([SomethingLockscreenWidgets.rows]: 2, or 4 with
+ * Expand widget area). Widgets below the last row stay saved but aren't shown. Draws nothing (and
  * takes no space) when no widgets are placed.
+ *
+ * In AOD ([dozing]) widgets are drawn as white outlines on black, as on NothingOS: Quick Settings
+ * widgets are a dashed outline (solid when on), app widgets are turned into white on black and
+ * outlined in their shape.
  */
 @Composable
 fun SomethingLockscreenWidgetGrid(
     widgets: SomethingLockscreenWidgets,
+    rows: Int,
+    dozing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val items by widgets.widgets.collectAsState()
     // Load the layout again whenever the grid appears (picks up changes made with adb).
     LaunchedEffect(Unit) { widgets.refresh() }
-    if (items.isEmpty()) return
-    val rows =
-        maxOf(SomethingLockscreenWidgets.ROWS, items.maxOf { it.y + it.height })
-            .coerceAtMost(MAX_ROWS)
+    if (items.none { it.y + it.height <= rows }) return
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -87,42 +103,89 @@ fun SomethingLockscreenWidgetGrid(
                 Box(
                     Modifier.offset(x = cell * item.x, y = cell * item.y)
                         .size(width = cell * item.width, height = cell * item.height)
-                        .padding(CellGap / 2)
+                        .padding(SomethingWidgetCellGap / 2)
                 ) {
-                    when (item.kind) {
-                        SomethingLockscreenWidget.KIND_APP -> AppWidgetCell(widgets, item)
-                        SomethingLockscreenWidget.KIND_TILE -> TileWidgetCell(widgets, item)
-                    }
+                    SomethingWidgetCell(widgets, item, dozing)
                 }
             }
         }
     }
 }
 
+/** One widget, filling its cell (also used by the editor). */
+@Composable
+internal fun SomethingWidgetCell(
+    widgets: SomethingLockscreenWidgets,
+    item: SomethingLockscreenWidget,
+    dozing: Boolean = false,
+    clickable: Boolean = true,
+) {
+    when (item.kind) {
+        SomethingLockscreenWidget.KIND_APP -> AppWidgetCell(widgets, item, dozing)
+        SomethingLockscreenWidget.KIND_TILE -> TileWidgetCell(widgets, item, dozing, clickable)
+    }
+}
+
+/**
+ * Turns a widget white on black for AOD: its colours become grey, then a steep curve makes the
+ * background (dark in the dark theme, light in the light theme) black and the text and hands
+ * white.
+ */
+private fun aodPaint(darkTheme: Boolean): Paint {
+    val k = 4f
+    val r = 0.299f * k
+    val g = 0.587f * k
+    val b = 0.114f * k
+    val sign = if (darkTheme) 1f else -1f
+    val offset = if (darkTheme) -0.35f * k * 255f else 0.65f * k * 255f
+    val row = floatArrayOf(sign * r, sign * g, sign * b, 0f, offset)
+    val matrix =
+        ColorMatrix(row + row + row + floatArrayOf(0f, 0f, 0f, 1f, 0f))
+    return Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) }
+}
+
 /** An app widget from SomethingWidgets, told its size so it can lay itself out. */
 @Composable
-private fun AppWidgetCell(widgets: SomethingLockscreenWidgets, item: SomethingLockscreenWidget) {
+private fun AppWidgetCell(
+    widgets: SomethingLockscreenWidgets,
+    item: SomethingLockscreenWidget,
+    dozing: Boolean,
+) {
+    val darkTheme = isSystemInDarkTheme()
+    val paint = remember(darkTheme) { aodPaint(darkTheme) }
+    val shape: Shape =
+        when (remember(item.target) { widgets.shape(item.target) }) {
+            SomethingWidgetShape.CIRCLE -> CircleShape
+            SomethingWidgetShape.SQUARE ->
+                RoundedCornerShape(
+                    dimensionResource(android.R.dimen.system_app_widget_background_radius)
+                )
+        }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthDp = maxWidth.value
         val heightDp = maxHeight.value
         AndroidView(
             factory = { context -> widgets.createAppWidgetView(context, item) ?: View(context) },
-            update = { view -> widgets.setAppWidgetSize(view, widthDp, heightDp) },
+            update = { view ->
+                widgets.setAppWidgetSize(view, widthDp, heightDp)
+                view.setLayerType(
+                    if (dozing) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE,
+                    if (dozing) paint else null,
+                )
+            },
             modifier = Modifier.fillMaxSize(),
         )
+        if (dozing) {
+            Box(Modifier.fillMaxSize().border(AodOutline, Color.White, shape))
+        }
     }
 }
 
-/**
- * A Quick Settings widget: a real Quick Settings tile, so tapping it works without unlocking.
- * 1 x 1 is a circle with the icon, 2 x 1 a pill with the icon and label, 2 x 2 a big circle with
- * the icon and label (NothingOS's three sizes).
- */
+/** Follows a Quick Settings tile's state while shown. */
 @Composable
-private fun TileWidgetCell(widgets: SomethingLockscreenWidgets, item: SomethingLockscreenWidget) {
-    val tile = remember(item.target) { widgets.tile(item.target) } ?: return
+internal fun rememberTileState(tile: QSTile, listen: Boolean = true): QSTile.State {
     var state by remember(tile) { mutableStateOf(tile.state.copy()) }
-    DisposableEffect(tile) {
+    DisposableEffect(tile, listen) {
         val mainHandler = Handler(Looper.getMainLooper())
         val owner = Any()
         val callback =
@@ -133,13 +196,31 @@ private fun TileWidgetCell(widgets: SomethingLockscreenWidgets, item: SomethingL
                 }
             }
         tile.addCallback(callback)
-        tile.setListening(owner, true)
+        if (listen) tile.setListening(owner, true)
         tile.refreshState()
         onDispose {
-            tile.setListening(owner, false)
+            if (listen) tile.setListening(owner, false)
             tile.removeCallback(callback)
         }
     }
+    return state
+}
+
+/**
+ * A Quick Settings widget: a real Quick Settings tile, so tapping it works without unlocking.
+ * 1 x 1 is a circle with the icon, 2 x 1 a pill with the icon and label, 2 x 2 a big circle with
+ * the icon and label (NothingOS's three sizes). A tile not chosen yet (the editor, just after
+ * adding one) is drawn empty.
+ */
+@Composable
+private fun TileWidgetCell(
+    widgets: SomethingLockscreenWidgets,
+    item: SomethingLockscreenWidget,
+    dozing: Boolean,
+    clickable: Boolean,
+) {
+    val tile = remember(item.target) { item.target.takeIf { it.isNotEmpty() }?.let(widgets::tile) }
+    val state = tile?.let { rememberTileState(it) }
 
     // The same colours as the SomethingWidgets app widgets (widget_background / widget_text:
     // neutral 900 and 50, which SomethingPalette turns into NothingOS's greys); on, the colours
@@ -153,21 +234,35 @@ private fun TileWidgetCell(widgets: SomethingLockscreenWidgets, item: SomethingL
         colorResource(
             if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900
         )
-    val active = state.state == Tile.STATE_ACTIVE
-    val unavailable = state.state == Tile.STATE_UNAVAILABLE
-    val background = if (active) onSurface else surface
-    val content =
-        (if (active) surface else onSurface).let { if (unavailable) it.copy(alpha = 0.4f) else it }
-    val shape = if (item.width == item.height) CircleShape else RoundedCornerShape(percent = 50)
-    val label = state.label?.toString().orEmpty()
+    val active = state?.state == Tile.STATE_ACTIVE
+    val unavailable = state == null || state.state == Tile.STATE_UNAVAILABLE
+    val background =
+        when {
+            dozing -> Color.Black
+            active -> onSurface
+            else -> surface
+        }
+    val baseContent = if (dozing) Color.White else if (active) surface else onSurface
+    val content = if (unavailable && !dozing) baseContent.copy(alpha = 0.4f) else baseContent
+    val round = item.width == item.height
+    val shape = if (round) CircleShape else RoundedCornerShape(percent = 50)
+    val label = state?.label?.toString().orEmpty()
     val big = item.width == 2 && item.height == 2
 
     BoxWithConstraints(
-        Modifier.fillMaxSize().clip(shape).background(background).clickable { tile.click(null) },
+        Modifier.fillMaxSize()
+            .clip(shape)
+            .background(background)
+            .then(
+                if (clickable && tile != null) Modifier.clickable { tile.click(null) }
+                else Modifier
+            ),
         contentAlignment = Alignment.Center,
     ) {
         // Icon and label scale with the widget (the shorter side), as on NothingOS
         val side = minOf(maxWidth, maxHeight)
+        if (dozing) AodTileOutline(round, dashed = !active)
+        if (state == null) return@BoxWithConstraints
         val iconSize = side * if (big) ICON_OF_BIG_CIRCLE else ICON_OF_SIDE
         val labelSize = (side.value * if (big) LABEL_OF_BIG_CIRCLE else LABEL_OF_SIDE).sp
         when {
@@ -195,6 +290,30 @@ private fun TileWidgetCell(widgets: SomethingLockscreenWidgets, item: SomethingL
     }
 }
 
+/** NothingOS's AOD look for Quick Settings widgets: a white outline, dashed when off. */
+@Composable
+private fun AodTileOutline(round: Boolean, dashed: Boolean) {
+    Canvas(Modifier.fillMaxSize()) {
+        val width = AodOutline.toPx()
+        val inset = width / 2
+        val effect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())) else null
+        val stroke = Stroke(width = width, pathEffect = effect)
+        val w = size.width - width
+        val h = size.height - width
+        if (round) {
+            drawCircle(Color.White, radius = minOf(w, h) / 2, style = stroke)
+        } else {
+            drawRoundRect(
+                Color.White,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(w, h),
+                cornerRadius = CornerRadius(h / 2, h / 2),
+                style = stroke,
+            )
+        }
+    }
+}
+
 /** A 1 x 1 or 2 x 1 Quick Settings widget's icon, as a share of its height. */
 private const val ICON_OF_SIDE = 0.34f
 /** The 2 x 2 big circle's icon, as a share of its diameter. */
@@ -204,7 +323,7 @@ private const val LABEL_OF_SIDE = 0.16f
 private const val LABEL_OF_BIG_CIRCLE = 0.08f
 
 @Composable
-private fun TileIcon(state: QSTile.State, tint: Color, size: androidx.compose.ui.unit.Dp) {
+internal fun TileIcon(state: QSTile.State, tint: Color, size: Dp) {
     val context = LocalContext.current
     val drawable = (state.icon ?: state.iconSupplier?.get())?.getDrawable(context)
     AndroidView(
@@ -218,7 +337,7 @@ private fun TileIcon(state: QSTile.State, tint: Color, size: androidx.compose.ui
 }
 
 @Composable
-private fun TileLabel(label: String, color: Color, size: androidx.compose.ui.unit.TextUnit) {
+private fun TileLabel(label: String, color: Color, size: TextUnit) {
     Text(
         text = label,
         color = color,

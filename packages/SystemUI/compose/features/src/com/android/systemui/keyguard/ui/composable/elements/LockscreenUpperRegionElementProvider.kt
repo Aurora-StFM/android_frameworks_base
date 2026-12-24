@@ -276,18 +276,6 @@ constructor(
     inner class WideLayout(viewModel: LockscreenUpperRegionViewModel) : RegionLayout(viewModel) {
         @Composable
         override fun LockscreenScope<ContentScope>.Layout(modifier: Modifier) {
-            val clockSize =
-                logDecision("WideLayout: ClockSize") {
-                    viewModel.evaluateClockSize {
-                        when {
-                            viewModel.shadeMode == ShadeMode.Dual ->
-                                Decision(ClockSize.LARGE, "shadeMode == ShadeMode.Dual")
-                            viewModel.isMediaVisible -> Decision(ClockSize.SMALL, "isMediaVisible")
-                            else -> Decision(ClockSize.LARGE, "Default Case")
-                        }
-                    }
-                }
-
             // SomethingOS: tablet layouts (dual shade, not desktop). Portrait is one centred
             // column; landscape always has two columns, the clock on the left and notifications
             // on the right, so the clock doesn't move when notifications arrive.
@@ -297,6 +285,28 @@ constructor(
                 LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
             // SomethingOS: Lock screen > Inverted layout (landscape: clock on the right)
             val isSomethingInverted by somethingLockscreenLayout.inverted.collectAsState()
+            // SomethingOS: "Expand widget area in landscape" (lock screen editor): landscape
+            // tablets get the small clock and more widget rows, portrait keeps the big clock.
+            // ("Expand widget area" itself is Android's small-clock setting, so
+            // evaluateClockSize already gives SMALL for it.)
+            val isSomethingExpandedLandscape by
+                somethingLockscreenLayout.expandedLandscape.collectAsState()
+            val forceSmallInLandscape =
+                isSomethingTablet && !isPortrait && isSomethingExpandedLandscape
+
+            val clockSize =
+                logDecision("WideLayout: ClockSize") {
+                    viewModel.evaluateClockSize {
+                        when {
+                            forceSmallInLandscape ->
+                                Decision(ClockSize.SMALL, "SomethingOS: expanded in landscape")
+                            viewModel.shadeMode == ShadeMode.Dual ->
+                                Decision(ClockSize.LARGE, "shadeMode == ShadeMode.Dual")
+                            viewModel.isMediaVisible -> Decision(ClockSize.SMALL, "isMediaVisible")
+                            else -> Decision(ClockSize.LARGE, "Default Case")
+                        }
+                    }
+                }
             val isTwoColumn =
                 logDecision("WideLayout: TwoColumn") {
                     when {
@@ -423,8 +433,15 @@ constructor(
                             if (viewModel.useDesktopStatusBar) SmallClockStart_NotifsEnd_MediaEnd()
                             else if (isPortrait) SomethingClockAbove_NotifsBelow(largeClock = false)
                             else if (isSomethingInverted)
-                                SmallClockStart_NotifsStart_MediaStart(somethingTabletTopSpace())
-                            else SmallClockStart_NotifsEnd_MediaEnd(somethingTabletTopSpace())
+                                SomethingLargeClockEnd_Widgets_NotifsStart(
+                                    somethingTabletTopSpace(),
+                                    largeClock = false,
+                                )
+                            else
+                                SomethingLargeClockStart_Widgets_NotifsEnd(
+                                    somethingTabletTopSpace(),
+                                    largeClock = false,
+                                )
                         }
                         ShadeMode.Split -> SmallClockStart_NotifsEnd_MediaStart()
                         else -> logger.wtf("WideLayout state is invalid")
@@ -432,6 +449,48 @@ constructor(
                 }
             }
         }
+
+        /**
+         * SomethingOS: the clock in the tablet column. The large clock fills the column (capped
+         * at [maxHeight] for faces that fill their region); the small clock line sits on the left,
+         * or centred over the widgets (lock screen editor > Clock face).
+         */
+        @Composable
+        private fun LockscreenScope<ContentScope>.SomethingClock(
+            largeClock: Boolean,
+            modifier: Modifier,
+            maxHeight: Dp,
+        ) {
+            if (largeClock) {
+                LockscreenElement(Region.Clock.Large, modifier.heightIn(max = maxHeight))
+            } else {
+                val centred by somethingLockscreenLayout.smallClockCentred.collectAsState()
+                Box(
+                    modifier,
+                    contentAlignment = if (centred) Alignment.TopCenter else Alignment.TopStart,
+                ) {
+                    LockscreenElement(Region.Clock.Small)
+                }
+            }
+        }
+
+        /**
+         * SomethingOS: the widget grid, 2 rows, or 4 with Expand widget area (the small clock).
+         * Drawn as outlines in AOD.
+         */
+        @Composable
+        private fun SomethingWidgets(expanded: Boolean, modifier: Modifier) {
+            SomethingLockscreenWidgetGrid(
+                somethingLockscreenWidgets,
+                rows = SomethingLockscreenWidgets.rows(expanded),
+                dozing = viewModel.isDozing,
+                modifier = modifier,
+            )
+        }
+
+        /** SomethingOS: less space under the small clock line than under the big clock. */
+        private fun SomethingWidgetsGap(largeClock: Boolean): Dp =
+            if (largeClock) SomethingClockToNotificationsGap else SomethingSmallClockToWidgetsGap
 
         /** SomethingOS: space above the tablet lock screen content, as in the tablet sketch. */
         @Composable
@@ -463,14 +522,11 @@ constructor(
             ) {
                 // As wide as the notifications, so the clock, widgets and notifications form one
                 // column (the tablet sketch)
-                LockscreenElement(
-                    if (largeClock) Region.Clock.Large else Region.Clock.Small,
-                    Modifier.width(notificationWidth).heightIn(max = maxClockHeight),
-                )
+                SomethingClock(largeClock, Modifier.width(notificationWidth), maxClockHeight)
                 // The widget grid, as wide as the column (nothing when no widgets are placed)
-                SomethingLockscreenWidgetGrid(
-                    somethingLockscreenWidgets,
-                    Modifier.padding(top = SomethingClockToNotificationsGap)
+                SomethingWidgets(
+                    expanded = !largeClock,
+                    Modifier.padding(top = SomethingWidgetsGap(largeClock))
                         .width(notificationWidth),
                 )
                 Column(
@@ -559,23 +615,23 @@ constructor(
          */
         @Composable
         private fun LockscreenScope<ContentScope>.SomethingLargeClockStart_Widgets_NotifsEnd(
-            modifier: Modifier = Modifier
+            modifier: Modifier = Modifier,
+            largeClock: Boolean = true,
         ) {
             val gridWidth = SomethingWidgetGridLandscapeWidth
             val maxClockHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
             TwoColumn(modifier) {
                 StartColumn(useLargeClockPadding = true) {
                     // As wide as the widget grid, so they line up
-                    LockscreenElement(
-                        Region.Clock.Large,
-                        Modifier.align(Alignment.CenterHorizontally)
-                            .width(gridWidth)
-                            .heightIn(max = maxClockHeight),
+                    SomethingClock(
+                        largeClock,
+                        Modifier.align(Alignment.CenterHorizontally).width(gridWidth),
+                        maxClockHeight,
                     )
-                    SomethingLockscreenWidgetGrid(
-                        somethingLockscreenWidgets,
+                    SomethingWidgets(
+                        expanded = !largeClock,
                         Modifier.align(Alignment.CenterHorizontally)
-                            .padding(top = SomethingClockToNotificationsGap)
+                            .padding(top = SomethingWidgetsGap(largeClock))
                             .width(gridWidth),
                     )
                 }
@@ -592,7 +648,8 @@ constructor(
          */
         @Composable
         private fun LockscreenScope<ContentScope>.SomethingLargeClockEnd_Widgets_NotifsStart(
-            modifier: Modifier = Modifier
+            modifier: Modifier = Modifier,
+            largeClock: Boolean = true,
         ) {
             val gridWidth = SomethingWidgetGridLandscapeWidth
             val maxClockHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
@@ -603,16 +660,15 @@ constructor(
                 }
                 EndColumn(useLargeClockPadding = true) {
                     // As wide as the widget grid, so they line up
-                    LockscreenElement(
-                        Region.Clock.Large,
-                        Modifier.align(Alignment.CenterHorizontally)
-                            .width(gridWidth)
-                            .heightIn(max = maxClockHeight),
+                    SomethingClock(
+                        largeClock,
+                        Modifier.align(Alignment.CenterHorizontally).width(gridWidth),
+                        maxClockHeight,
                     )
-                    SomethingLockscreenWidgetGrid(
-                        somethingLockscreenWidgets,
+                    SomethingWidgets(
+                        expanded = !largeClock,
                         Modifier.align(Alignment.CenterHorizontally)
-                            .padding(top = SomethingClockToNotificationsGap)
+                            .padding(top = SomethingWidgetsGap(largeClock))
                             .width(gridWidth),
                     )
                 }
@@ -723,6 +779,8 @@ constructor(
          */
         const val SOMETHING_TABLET_TOP_SPACE = 0.08f
         val SomethingClockToNotificationsGap = 32.dp
+        /** SomethingOS: gap between the small clock line and the widgets (Expand widget area). */
+        val SomethingSmallClockToWidgetsGap = 16.dp
         /** SomethingOS: the widget grid's width in the landscape left column. */
         val SomethingWidgetGridLandscapeWidth = 440.dp
 

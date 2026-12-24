@@ -21,6 +21,7 @@ import android.app.Activity;
 import com.android.systemui.ForegroundServicesDialog;
 import com.android.systemui.appfunctions.trampoline.AppFunctionExecutorProxy;
 import com.android.systemui.communal.widgets.EditWidgetsActivity;
+import com.android.systemui.somethingos.SomethingLockscreenEditorActivity;
 import com.android.systemui.dreams.ui.activity.DreamSetupActivity;
 import com.android.systemui.keyguard.WorkLockActivity;
 import com.android.systemui.people.PeopleSpaceActivity;
@@ -146,6 +147,13 @@ public abstract class DefaultActivityBinder {
     @IntoMap
     @ClassKey(SensorUseStartedActivity.class)
     public abstract Activity bindSensorUseStartedActivity(SensorUseStartedActivity activity);
+
+    /** SomethingOS: inject into the lock screen editor. */
+    @Binds
+    @IntoMap
+    @ClassKey(SomethingLockscreenEditorActivity.class)
+    public abstract Activity bindSomethingLockscreenEditorActivity(
+            SomethingLockscreenEditorActivity activity);
 
     /** Inject into EditWidgetsActivity. */
     @Binds
