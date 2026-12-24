@@ -565,7 +565,13 @@ constructor(
             val maxClockHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
             TwoColumn(modifier) {
                 StartColumn(useLargeClockPadding = true) {
-                    LockscreenElement(Region.Clock.Large, Modifier.heightIn(max = maxClockHeight))
+                    // As wide as the widget grid, so they line up
+                    LockscreenElement(
+                        Region.Clock.Large,
+                        Modifier.align(Alignment.CenterHorizontally)
+                            .width(gridWidth)
+                            .heightIn(max = maxClockHeight),
+                    )
                     SomethingLockscreenWidgetGrid(
                         somethingLockscreenWidgets,
                         Modifier.align(Alignment.CenterHorizontally)
@@ -596,7 +602,13 @@ constructor(
                     Notifications(aodAlignment = Alignment.TopStart)
                 }
                 EndColumn(useLargeClockPadding = true) {
-                    LockscreenElement(Region.Clock.Large, Modifier.heightIn(max = maxClockHeight))
+                    // As wide as the widget grid, so they line up
+                    LockscreenElement(
+                        Region.Clock.Large,
+                        Modifier.align(Alignment.CenterHorizontally)
+                            .width(gridWidth)
+                            .heightIn(max = maxClockHeight),
+                    )
                     SomethingLockscreenWidgetGrid(
                         somethingLockscreenWidgets,
                         Modifier.align(Alignment.CenterHorizontally)

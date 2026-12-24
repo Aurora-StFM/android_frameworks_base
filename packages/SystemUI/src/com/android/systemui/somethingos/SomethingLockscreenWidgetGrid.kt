@@ -13,6 +13,7 @@ import android.view.View
 import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -139,40 +141,67 @@ private fun TileWidgetCell(widgets: SomethingLockscreenWidgets, item: SomethingL
         }
     }
 
+    // The same colours as the SomethingWidgets app widgets (widget_background / widget_text:
+    // neutral 900 and 50, which SomethingPalette turns into NothingOS's greys); on, the colours
+    // swap, like an active Quick Settings tile.
+    val dark = isSystemInDarkTheme()
+    val surface =
+        colorResource(
+            if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50
+        )
+    val onSurface =
+        colorResource(
+            if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900
+        )
     val active = state.state == Tile.STATE_ACTIVE
-    val background = if (active) Color.White else Color.White.copy(alpha = 0.18f)
-    val content = if (active) Color.Black else Color.White
+    val unavailable = state.state == Tile.STATE_UNAVAILABLE
+    val background = if (active) onSurface else surface
+    val content =
+        (if (active) surface else onSurface).let { if (unavailable) it.copy(alpha = 0.4f) else it }
     val shape = if (item.width == item.height) CircleShape else RoundedCornerShape(percent = 50)
     val label = state.label?.toString().orEmpty()
-    val iconSize = if (item.width == 2 && item.height == 2) 36.dp else 24.dp
+    val big = item.width == 2 && item.height == 2
 
-    Box(
+    BoxWithConstraints(
         Modifier.fillMaxSize().clip(shape).background(background).clickable { tile.click(null) },
         contentAlignment = Alignment.Center,
     ) {
+        // Icon and label scale with the widget (the shorter side), as on NothingOS
+        val side = minOf(maxWidth, maxHeight)
+        val iconSize = side * if (big) ICON_OF_BIG_CIRCLE else ICON_OF_SIDE
+        val labelSize = (side.value * if (big) LABEL_OF_BIG_CIRCLE else LABEL_OF_SIDE).sp
         when {
-            item.width == 2 && item.height == 2 ->
+            big ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = side * 0.12f),
                 ) {
                     TileIcon(state, content, iconSize)
-                    Spacer(Modifier.height(8.dp))
-                    TileLabel(label, content)
+                    Spacer(Modifier.height(side * 0.05f))
+                    TileLabel(label, content, labelSize)
                 }
             item.width == 2 ->
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    Modifier.fillMaxSize().padding(horizontal = side * 0.3f),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TileIcon(state, content, iconSize)
-                    Spacer(Modifier.width(10.dp))
-                    TileLabel(label, content)
+                    Spacer(Modifier.width(side * 0.15f))
+                    TileLabel(label, content, labelSize)
                 }
             else -> TileIcon(state, content, iconSize)
         }
     }
 }
+
+/** A 1 x 1 or 2 x 1 Quick Settings widget's icon, as a share of its height. */
+private const val ICON_OF_SIDE = 0.34f
+/** The 2 x 2 big circle's icon, as a share of its diameter. */
+private const val ICON_OF_BIG_CIRCLE = 0.2f
+/** Label sizes (sp per dp of the shorter side). */
+private const val LABEL_OF_SIDE = 0.16f
+private const val LABEL_OF_BIG_CIRCLE = 0.08f
 
 @Composable
 private fun TileIcon(state: QSTile.State, tint: Color, size: androidx.compose.ui.unit.Dp) {
@@ -189,11 +218,11 @@ private fun TileIcon(state: QSTile.State, tint: Color, size: androidx.compose.ui
 }
 
 @Composable
-private fun TileLabel(label: String, color: Color) {
+private fun TileLabel(label: String, color: Color, size: androidx.compose.ui.unit.TextUnit) {
     Text(
         text = label,
         color = color,
-        fontSize = 14.sp,
+        fontSize = size,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
