@@ -406,16 +406,27 @@ constructor(
     /** The shape of a SomethingWidgets widget, for the AOD outline. */
     fun shape(provider: String): SomethingWidgetShape {
         val component = ComponentName.unflattenFromString(provider) ?: return SomethingWidgetShape.SQUARE
-        return shapes.getOrPut(component) {
-            shapeOf(receiverMetaData(component)?.getString(META_SHAPE))
-        }
+        shapes[component]?.let { return it }
+        // Not cached until the meta-data could be read, so a miss (for example before the first
+        // unlock) doesn't stick.
+        val meta = receiverMetaData(component) ?: return SomethingWidgetShape.SQUARE
+        return shapeOf(meta.getString(META_SHAPE)).also { shapes[component] = it }
     }
 
     private fun receiverMetaData(component: ComponentName): Bundle? =
         try {
             context.packageManager
-                .getReceiverInfo(component, PackageManager.ComponentInfoFlags.of(
-                    PackageManager.GET_META_DATA.toLong()))
+                .getReceiverInfo(
+                    component,
+                    // SomethingWidgets isn't direct-boot aware: without these flags it can't be
+                    // found before the user unlocks after boot, when the AOD first draws it.
+                    PackageManager.ComponentInfoFlags.of(
+                        (PackageManager.GET_META_DATA or
+                                PackageManager.MATCH_DIRECT_BOOT_AWARE or
+                                PackageManager.MATCH_DIRECT_BOOT_UNAWARE)
+                            .toLong()
+                    ),
+                )
                 .metaData
         } catch (e: PackageManager.NameNotFoundException) {
             null
