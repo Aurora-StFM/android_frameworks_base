@@ -1146,7 +1146,10 @@
             android:taskAffinity="com.android.systemui.somethingos.lockscreeneditor"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:showForAllUsers="true"
-            android:exported="false" />
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS" />
+        <!-- SomethingOS: exported (privileged system apps only, through the permission) so
+             Wallpaper & style's Widgets button can open it -->
 
         <!-- Contextual setup activity for dreams/screensavers. -->
         <activity
