@@ -466,6 +466,9 @@ constructor(
      * input UI is not present.
      */
     fun onDoubleTap(wasEventOnNonInputHalfOfScreen: Boolean) {
+        // SomethingOS: the PIN pad stays on the right on tablets (SomethingDefaults sets the
+        // side), as in the SomethingOS lock screen design; double-tapping doesn't move it.
+        if (SOMETHING_FIXED_INPUT_SIDE) return
         // Swap of layout columns on double click should be disabled to improve interaction on
         // large-screen form factor, e.g. desktop, kiosk
         val disableDoubleClickSwap =
@@ -595,3 +598,6 @@ constructor(
         fun create(): BouncerOverlayContentViewModel
     }
 }
+
+/** SomethingOS: the bouncer's input side is fixed (see [BouncerOverlayContentViewModel.onDoubleTap]). */
+private const val SOMETHING_FIXED_INPUT_SIDE = true
