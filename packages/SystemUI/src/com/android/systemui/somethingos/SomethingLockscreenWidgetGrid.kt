@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,6 +67,8 @@ fun SomethingLockscreenWidgetGrid(
     modifier: Modifier = Modifier,
 ) {
     val items by widgets.widgets.collectAsState()
+    // Load the layout again whenever the grid appears (picks up changes made with adb).
+    LaunchedEffect(Unit) { widgets.refresh() }
     if (items.isEmpty()) return
     val rows =
         maxOf(SomethingLockscreenWidgets.ROWS, items.maxOf { it.y + it.height })

@@ -9,8 +9,11 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
@@ -118,7 +121,28 @@ constructor(
             },
             context.mainExecutor,
         )
+        // App widgets can only be attached once the user has unlocked after boot (storage is
+        // encrypted until then): load again at that point.
+        context.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    reload()
+                }
+            },
+            IntentFilter(Intent.ACTION_USER_UNLOCKED),
+            null,
+            mainHandler,
+            Context.RECEIVER_EXPORTED,
+        )
         mainHandler.post { reload() }
+    }
+
+    /**
+     * Loads the layout again. The grid calls this whenever it appears, so changes to the setting
+     * are picked up even if the change notification was missed.
+     */
+    fun refresh() {
+        reload()
     }
 
     /** Creates the view for an app widget; null if it isn't bound (yet). */
@@ -183,18 +207,30 @@ constructor(
 
         // Forget app widgets and tiles that are no longer on the grid.
         val usedIds = bound.map { it.appWidgetId }.toSet()
-        host.appWidgetIds.filter { it !in usedIds }.forEach { host.deleteAppWidgetId(it) }
+        try {
+            host.appWidgetIds.filter { it !in usedIds }.forEach { host.deleteAppWidgetId(it) }
+        } catch (e: IllegalStateException) {
+            // Not unlocked yet; cleaned up on the next load.
+        }
         val usedSpecs =
             bound.filter { it.kind == SomethingLockscreenWidget.KIND_TILE }.map { it.target }
         tiles.keys.filter { it !in usedSpecs }.forEach { spec -> tiles.remove(spec)?.destroy() }
 
-        val hasAppWidgets = bound.any { it.kind == SomethingLockscreenWidget.KIND_APP }
-        if (hasAppWidgets && !hostListening) {
-            host.startListening()
-            hostListening = true
-        } else if (!hasAppWidgets && hostListening) {
-            host.stopListening()
-            hostListening = false
+        val hasAppWidgets =
+            bound.any {
+                it.kind == SomethingLockscreenWidget.KIND_APP &&
+                    it.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+            }
+        try {
+            if (hasAppWidgets && !hostListening) {
+                host.startListening()
+                hostListening = true
+            } else if (!hasAppWidgets && hostListening) {
+                host.stopListening()
+                hostListening = false
+            }
+        } catch (e: IllegalStateException) {
+            // Not unlocked yet; started on the next load.
         }
     }
 
@@ -203,16 +239,28 @@ constructor(
         val manager = appWidgetManager ?: return widget
         val provider = ComponentName.unflattenFromString(widget.target) ?: return widget
         if (widget.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            val info = manager.getAppWidgetInfo(widget.appWidgetId)
+            val info =
+                try {
+                    manager.getAppWidgetInfo(widget.appWidgetId)
+                } catch (e: IllegalStateException) {
+                    return widget // not unlocked yet: keep the saved id
+                }
             if (info != null && info.provider == provider) return widget
         }
-        val id = host.allocateAppWidgetId()
-        return if (manager.bindAppWidgetIdIfAllowed(id, provider)) {
-            widget.copy(appWidgetId = id)
-        } else {
-            Log.w(TAG, "Couldn't bind ${widget.target}")
-            host.deleteAppWidgetId(id)
-            widget.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+        return try {
+            val id = host.allocateAppWidgetId()
+            if (manager.bindAppWidgetIdIfAllowed(id, provider)) {
+                widget.copy(appWidgetId = id)
+            } else {
+                Log.w(TAG, "Couldn't bind ${widget.target}")
+                host.deleteAppWidgetId(id)
+                widget.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+            }
+        } catch (e: IllegalStateException) {
+            // Not unlocked since boot yet: try again after ACTION_USER_UNLOCKED. The rest of the
+            // grid (Quick Settings widgets) still shows.
+            Log.i(TAG, "Can't attach ${widget.target} until the user unlocks")
+            widget
         }
     }
 
