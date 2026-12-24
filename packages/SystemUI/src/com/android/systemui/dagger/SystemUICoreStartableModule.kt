@@ -25,6 +25,7 @@ import com.android.systemui.back.domain.interactor.BackActionInteractor
 import com.android.systemui.biometrics.BiometricNotificationService
 import com.android.systemui.bouncer.domain.startable.BouncerStartable
 import com.android.systemui.clipboardoverlay.ClipboardListener
+import com.android.systemui.somethingos.SomethingWidgetData
 import com.android.systemui.complication.ComplicationTypesUpdater
 import com.android.systemui.complication.DreamClockTimeComplication
 import com.android.systemui.dagger.qualifiers.PerUser
@@ -82,6 +83,12 @@ abstract class SystemUICoreStartableModule {
     abstract fun bindBiometricNotificationService(
         service: BiometricNotificationService
     ): CoreStartable
+
+    /** SomethingOS: battery levels for the SomethingWidgets Battery widget. */
+    @Binds
+    @IntoMap
+    @ClassKey(SomethingWidgetData::class)
+    abstract fun bindSomethingWidgetData(sysui: SomethingWidgetData): CoreStartable
 
     /** Inject into ClipboardListener. */
     @Binds

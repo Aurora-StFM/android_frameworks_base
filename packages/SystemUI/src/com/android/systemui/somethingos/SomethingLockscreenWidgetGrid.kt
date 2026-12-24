@@ -171,10 +171,13 @@ private fun AppWidgetCell(
 ) {
     val darkTheme = isSystemInDarkTheme()
     val paint = remember(darkTheme) { aodPaint(darkTheme) }
+    // Tall and wide widgets (1 x 2, 2 x 1) are pills; square ones follow their meta-data
     val shape: Shape =
-        when (remember(item.target) { widgets.shape(item.target) }) {
-            SomethingWidgetShape.CIRCLE -> CircleShape
-            SomethingWidgetShape.SQUARE ->
+        when {
+            item.width != item.height -> RoundedCornerShape(percent = 50)
+            remember(item.target) { widgets.shape(item.target) } == SomethingWidgetShape.CIRCLE ->
+                CircleShape
+            else ->
                 RoundedCornerShape(
                     dimensionResource(android.R.dimen.system_app_widget_background_radius)
                 )

@@ -102,6 +102,9 @@ constructor(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    onConfigure = { appWidgetId ->
+                        widgets.configure(this, appWidgetId, REQUEST_CONFIGURE)
+                    },
                     onNoSpace = {
                         Toast.makeText(
                                 this,
@@ -203,6 +206,7 @@ constructor(
 
     companion object {
         private const val TAG = "SomethingLsEditor"
+        private const val REQUEST_CONFIGURE = 1
 
         fun intent(context: Context): Intent =
             Intent(context, SomethingLockscreenEditorActivity::class.java)

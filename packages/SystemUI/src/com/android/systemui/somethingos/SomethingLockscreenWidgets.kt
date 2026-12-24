@@ -78,6 +78,8 @@ data class SomethingWidgetProvider(
     val sizes: List<SomethingWidgetSize>,
     val shape: SomethingWidgetShape,
     val previewLayout: Int,
+    /** The widget's set-up screen, opened when it's added (the weather widget's picker). */
+    val configure: ComponentName?,
 )
 
 /** A Quick Settings tile the Quick settings widget can show. */
@@ -360,6 +362,20 @@ constructor(
         }
     }
 
+    /**
+     * Opens an app widget's set-up screen (its provider's `configure` activity) for
+     * [appWidgetId], from [activity]; does nothing if it has none.
+     */
+    fun configure(activity: android.app.Activity, appWidgetId: Int, requestCode: Int) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        if (appWidgetManager?.getAppWidgetInfo(appWidgetId)?.configure == null) return
+        try {
+            host.startAppWidgetConfigureActivityForResult(activity, appWidgetId, 0, requestCode, null)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't open the set-up screen for widget $appWidgetId", e)
+        }
+    }
+
     /** Lets go of an app widget the editor bound but won't keep (removed, or Cancel). */
     fun release(appWidgetId: Int) {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
@@ -394,6 +410,7 @@ constructor(
                         sizes = sizes,
                         shape = shapeOf(meta?.getString(META_SHAPE)),
                         previewLayout = info.previewLayout.takeIf { it != 0 } ?: info.initialLayout,
+                        configure = info.configure,
                     )
                 }
                 .sortedBy { it.label }

@@ -162,6 +162,7 @@ fun SomethingLockscreenEditor(
     onDone: () -> Unit,
     onPickPhoto: () -> Unit,
     onNoSpace: () -> Unit,
+    onConfigure: (appWidgetId: Int) -> Unit,
 ) {
     val configuration = LocalConfiguration.current
     val isTablet = configuration.smallestScreenWidthDp >= 600
@@ -204,7 +205,13 @@ fun SomethingLockscreenEditor(
                 tileItemId = item.id
                 sheet = EditorSheet.TILE_CHOICE
             }
-            else -> sheet = EditorSheet.NONE
+            else -> {
+                sheet = EditorSheet.NONE
+                // A widget with a set-up screen (the weather widget: what it shows) opens it
+                if (entry is EditorWidgetEntry.App && entry.provider.configure != null) {
+                    onConfigure(item.widget.appWidgetId)
+                }
+            }
         }
     }
 
@@ -313,6 +320,7 @@ fun SomethingLockscreenEditor(
                         tileItemId = item.id
                         sheet = EditorSheet.TILE_CHOICE
                     },
+                    onAppWidgetClick = { item -> onConfigure(item.widget.appWidgetId) },
                     onDragEnd = ::endDrag,
                 )
             }
@@ -636,6 +644,7 @@ private fun GridFrame(
     onBounds: (Rect) -> Unit,
     onOpenWidgets: () -> Unit,
     onTileClick: (SomethingEditorItem) -> Unit,
+    onAppWidgetClick: (SomethingEditorItem) -> Unit,
     onDragEnd: () -> Unit,
 ) {
     val removeLabel = stringResource(R.string.somethingos_ls_editor_remove_widget)
@@ -731,6 +740,9 @@ private fun GridFrame(
                                 detectTapGestures {
                                     if (widget.kind == SomethingLockscreenWidget.KIND_TILE) {
                                         onTileClick(item)
+                                    } else {
+                                        // Its set-up screen, if it has one
+                                        onAppWidgetClick(item)
                                     }
                                 }
                             }
