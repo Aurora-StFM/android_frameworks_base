@@ -85,6 +85,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
 import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
+import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
 import com.android.systemui.res.R
 import com.android.systemui.shared.clocks.ClockRegistry
 import java.util.Date
@@ -176,7 +177,11 @@ fun SomethingLockscreenEditor(
     var tileItemId by remember { mutableStateOf<Long?>(null) }
     val drag = remember { EditorDrag() }
     var gridBounds by remember { mutableStateOf(Rect.Zero) }
-    val providers = remember { model.widgets.providers() }
+    // Read again each time the Widgets sheet opens (the list can be empty just after boot)
+    var providers by remember { mutableStateOf(model.widgets.providers()) }
+    LaunchedEffect(sheet) {
+        if (sheet == EditorSheet.WIDGETS) providers = model.widgets.providers()
+    }
 
     /** Adds [entry] at [cell] (or the first free spot); a QS widget then asks for its tile. */
     fun add(entry: EditorWidgetEntry, size: SomethingWidgetSize, cell: Pair<Int, Int>?) {
@@ -559,6 +564,10 @@ private fun LargeClockPreview(
                     .await()
                     .also { clock ->
                         clock.initialize(isDarkTheme = true, dozeFraction = 0f, foldFraction = 0f)
+                        // 24-hour time, time zone and locale, as the lock screen tells its clock
+                        clock.events.onTimeFormatChanged(TimeFormatKind.getFromContext(context))
+                        clock.events.onTimeZoneChanged(java.util.TimeZone.getDefault())
+                        clock.events.onLocaleChanged(java.util.Locale.getDefault())
                         val theme = ThemeConfig(isDarkTheme = true, seedColor = seedColor)
                         clock.largeClock.events.onThemeChanged(theme)
                         clock.largeClock.events.onTimeTick()

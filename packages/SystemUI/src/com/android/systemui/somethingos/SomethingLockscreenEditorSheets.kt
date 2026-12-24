@@ -334,7 +334,7 @@ private fun sizeDescription(entry: EditorWidgetEntry, size: SomethingWidgetSize)
 
 /**
  * What a widget will look like: an app widget's own preview layout (live: clocks tick), or, for
- * the Quick settings widget, the Torch tile at that size.
+ * the Quick settings widget, the Do Not Disturb tile at that size.
  */
 @Composable
 internal fun EntryPreview(
@@ -360,8 +360,8 @@ internal fun EntryPreview(
     }
 }
 
-/** The tile the Quick settings widget's preview shows. */
-private const val PREVIEW_TILE = "flashlight"
+/** The tile the Quick settings widget's preview shows (every device has Do Not Disturb). */
+private const val PREVIEW_TILE = "dnd"
 
 @Composable
 internal fun AppWidgetPreview(provider: SomethingWidgetProvider) {

@@ -92,6 +92,11 @@ object KeyguardSettingsViewBinder {
                                         }
                                     } else {
                                         textView.setOnClickListener(null)
+                                        // SomethingOS: setOnClickListener(null) still makes the
+                                        // text clickable, so it swallowed taps on the words and
+                                        // only the icon opened the editor. Let the pop-up's own
+                                        // touch listener get them.
+                                        textView.isClickable = false
                                     }
                                     IconViewBinder.bind(
                                         icon = viewModel.icon,
