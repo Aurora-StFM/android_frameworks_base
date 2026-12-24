@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -84,6 +85,7 @@ import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.somethingos.SomethingLockscreenLayout
 import com.android.systemui.somethingos.SomethingLockscreenWidgetGrid
 import com.android.systemui.somethingos.SomethingLockscreenWidgets
+import com.android.systemui.somethingos.SmallClockLine
 import com.google.errorprone.annotations.CompileTimeConstant
 import javax.inject.Inject
 
@@ -452,8 +454,10 @@ constructor(
 
         /**
          * SomethingOS: the clock in the tablet column. The large clock fills the column (capped
-         * at [maxHeight] for faces that fill their region); the small clock line sits on the left,
-         * or centred over the widgets (lock screen editor > Clock face).
+         * at [maxHeight] for faces that fill their region). With Expand widget area, NothingOS
+         * shows a plain "time  date" line instead of the clock face, so SystemUI draws that line
+         * itself ([SmallClockLine], as the editor does), on the left or centred over the widgets
+         * (lock screen editor > Clock face), in the clock colour if one was picked.
          */
         @Composable
         private fun LockscreenScope<ContentScope>.SomethingClock(
@@ -465,12 +469,12 @@ constructor(
                 LockscreenElement(Region.Clock.Large, modifier.heightIn(max = maxHeight))
             } else {
                 val centred by somethingLockscreenLayout.smallClockCentred.collectAsState()
-                Box(
-                    modifier,
-                    contentAlignment = if (centred) Alignment.TopCenter else Alignment.TopStart,
-                ) {
-                    LockscreenElement(Region.Clock.Small)
-                }
+                val colour by somethingLockscreenLayout.clockColour.collectAsState()
+                SmallClockLine(
+                    colour = colour?.let { Color(it) } ?: Color.White,
+                    centred = centred,
+                    modifier = modifier.padding(top = 8.dp),
+                )
             }
         }
 

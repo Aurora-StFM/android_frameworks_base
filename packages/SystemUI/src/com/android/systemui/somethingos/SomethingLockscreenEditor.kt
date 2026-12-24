@@ -518,9 +518,12 @@ private fun rememberNow(): Date {
     return now
 }
 
-/** NothingOS's small clock line: "12:28  Thu 24 Dec". */
+/**
+ * NothingOS's small clock line: "12:28  Thu 24 Dec", in the UI font. Used by the editor and by
+ * the lock screen with Expand widget area on (LockscreenUpperRegionElementProvider).
+ */
 @Composable
-internal fun SmallClockLine(colour: Color, centred: Boolean) {
+fun SmallClockLine(colour: Color, centred: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val now = rememberNow()
     val time = DateFormat.getTimeFormat(context).format(now)
@@ -534,7 +537,7 @@ internal fun SmallClockLine(colour: Color, centred: Boolean) {
             )
             .toString()
     Box(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         contentAlignment = if (centred) Alignment.Center else Alignment.CenterStart,
     ) {
         Text("$time   $date", color = colour, fontSize = 20.sp)

@@ -203,6 +203,10 @@ constructor(
             val info = appWidgetManager?.getAppWidgetInfo(widget.appWidgetId) ?: return null
             val view: AppWidgetHostView = host.createView(viewContext, widget.appWidgetId, info)
             view.setInteractionHandler(interactionHandler)
+            // AppWidgetHostView pads every widget by Android's default widget padding (8dp a
+            // side); our cells already have their gap, so the widget fills its cell instead
+            // (and lines up with the AOD outline drawn round the cell).
+            view.setPadding(0, 0, 0, 0)
             view
         } catch (e: RuntimeException) {
             // IllegalStateException "User 0 must be unlocked for widgets to be available"
@@ -213,9 +217,19 @@ constructor(
 
     /** Tells an app widget its size in dp, so it can lay itself out (SomethingWidget does). */
     fun setAppWidgetSize(view: View, widthDp: Float, heightDp: Float) {
-        (view as? AppWidgetHostView)?.updateAppWidgetSize(
+        val hostView = view as? AppWidgetHostView ?: return
+        // updateAppWidgetSize takes Android's default padding off the size it passes on; the
+        // padding is removed in createAppWidgetView, so it's added back here.
+        val padding = AppWidgetHostView.getDefaultPaddingForWidget(view.context, null, null)
+        val density = view.resources.displayMetrics.density
+        hostView.updateAppWidgetSize(
             Bundle(),
-            listOf(SizeF(widthDp, heightDp)),
+            listOf(
+                SizeF(
+                    widthDp + (padding.left + padding.right) / density,
+                    heightDp + (padding.top + padding.bottom) / density,
+                )
+            ),
         )
     }
 

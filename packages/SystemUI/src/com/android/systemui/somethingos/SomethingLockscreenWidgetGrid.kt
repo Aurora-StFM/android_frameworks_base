@@ -134,12 +134,15 @@ internal fun SomethingWidgetCell(
  * white.
  */
 private fun aodPaint(darkTheme: Boolean): Paint {
-    val k = 4f
+    // Dark theme: grey level 0.2 and below goes black (the widget background, neutral 900, is
+    // about 0.1), anything brighter quickly goes white, so coloured text such as the date
+    // widget's red day still shows. Light theme: the same, mirrored.
+    val k = 5f
     val r = 0.299f * k
     val g = 0.587f * k
     val b = 0.114f * k
     val sign = if (darkTheme) 1f else -1f
-    val offset = if (darkTheme) -0.35f * k * 255f else 0.65f * k * 255f
+    val offset = if (darkTheme) -0.2f * k * 255f else 0.8f * k * 255f
     val row = floatArrayOf(sign * r, sign * g, sign * b, 0f, offset)
     val matrix =
         ColorMatrix(row + row + row + floatArrayOf(0f, 0f, 0f, 1f, 0f))

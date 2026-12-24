@@ -57,6 +57,12 @@ constructor(
     val expandedLandscape: StateFlow<Boolean> = mutableExpandedLandscape.asStateFlow()
     private val mutableSmallClockCentred = MutableStateFlow(false)
     val smallClockCentred: StateFlow<Boolean> = mutableSmallClockCentred.asStateFlow()
+    /**
+     * The clock colour picked in the editor's Clock face sheet (null: default), for the small
+     * clock line, which SystemUI draws itself rather than the clock face.
+     */
+    private val mutableClockColour = MutableStateFlow<Int?>(null)
+    val clockColour: StateFlow<Int?> = mutableClockColour.asStateFlow()
 
     init {
         val observer =
@@ -71,6 +77,7 @@ constructor(
                 SETTING_EXPANDED_LANDSCAPE,
                 SETTING_SMALL_CLOCK_CENTRED,
                 Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK,
+                Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
             )) {
             context.contentResolver.registerContentObserver(
                 Settings.Secure.getUriFor(name),
@@ -108,7 +115,23 @@ constructor(
             readInt(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK, clockDefault) == 0
         mutableExpandedLandscape.value = readInt(SETTING_EXPANDED_LANDSCAPE, 0) != 0
         mutableSmallClockCentred.value = readInt(SETTING_SMALL_CLOCK_CENTRED, 0) != 0
+        mutableClockColour.value = readClockColour()
     }
+
+    /** The seed colour in Android's clock setting (JSON, written by the clock registry). */
+    private fun readClockColour(): Int? =
+        try {
+            Settings.Secure.getStringForUser(
+                    context.contentResolver,
+                    Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
+                    userTracker.userId,
+                )
+                ?.let { org.json.JSONObject(it) }
+                ?.takeIf { !it.isNull("seedColor") }
+                ?.getInt("seedColor")
+        } catch (e: Exception) {
+            null
+        }
 
     /** Whether the widget area is expanded in the current orientation. */
     fun isExpanded(landscapeTablet: Boolean): Boolean =
