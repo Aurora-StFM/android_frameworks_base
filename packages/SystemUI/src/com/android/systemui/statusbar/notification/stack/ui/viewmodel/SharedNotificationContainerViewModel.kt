@@ -109,6 +109,7 @@ import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode.Dual
 import com.android.systemui.shade.shared.model.ShadeMode.Single
 import com.android.systemui.shade.shared.model.ShadeMode.Split
+import com.android.systemui.somethingos.SomethingLockscreenLayout
 import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
 import com.android.systemui.statusbar.notification.logging.dagger.NotificationAlphaTableLog
@@ -176,6 +177,7 @@ constructor(
     shadeModeInteractor: ShadeModeInteractor,
     // SomethingOS: lock screen notifications can sit on the other side from the shade
     shadeConfigRepository: ShadeConfigRepository,
+    somethingLockscreenLayout: SomethingLockscreenLayout,
     notificationStackAppearanceInteractor: NotificationStackAppearanceInteractor,
     private val alternateBouncerToGoneTransitionViewModel:
         AlternateBouncerToGoneTransitionViewModel,
@@ -334,7 +336,18 @@ constructor(
                             } else {
                                 when (horizontalAlignment) {
                                     Alignment.Start ->
-                                        marginHorizontal.coerceAtLeast(insetStart) to 0
+                                        if (isLockscreenOnEnd) {
+                                            // SomethingOS: inverted lock screen layout, same
+                                            // margin as on the end side
+                                            marginHorizontal.coerceAtLeast(
+                                                getDimensionPixelSize(
+                                                    R.dimen
+                                                        .somethingos_lockscreen_notification_margin_end
+                                                )
+                                            ) to 0
+                                        } else {
+                                            marginHorizontal.coerceAtLeast(insetStart) to 0
+                                        }
 
                                     Alignment.End ->
                                         0 to
@@ -460,9 +473,12 @@ constructor(
                 shadeModeInteractor.notificationStackHorizontalAlignment,
                 shadeConfigRepository.isLockscreenNotificationsOnEnd,
                 isOnLockscreenWithoutShade,
-            ) { alignment, lockscreenOnEnd, onLockscreen ->
+                somethingLockscreenLayout.inverted,
+            ) { alignment, lockscreenOnEnd, onLockscreen, inverted ->
                 if (lockscreenOnEnd && onLockscreen && alignment == Alignment.Start) {
-                    Alignment.End to true
+                    // Inverted layout: notifications on the start side, beside the clock on the
+                    // end side
+                    (if (inverted) Alignment.Start else Alignment.End) to true
                 } else {
                     alignment to false
                 }

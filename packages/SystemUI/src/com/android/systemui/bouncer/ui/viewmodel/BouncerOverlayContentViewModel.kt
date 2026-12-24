@@ -466,8 +466,8 @@ constructor(
      * input UI is not present.
      */
     fun onDoubleTap(wasEventOnNonInputHalfOfScreen: Boolean) {
-        // SomethingOS: the PIN pad stays on the right on tablets (SomethingDefaults sets the
-        // side), as in the SomethingOS lock screen design; double-tapping doesn't move it.
+        // SomethingOS: the PIN pad's side is set by SomethingLockscreenLayout (right, or left
+        // with Lock screen > Inverted layout); double-tapping doesn't move it.
         if (SOMETHING_FIXED_INPUT_SIDE) return
         // Swap of layout columns on double click should be disabled to improve interaction on
         // large-screen form factor, e.g. desktop, kiosk

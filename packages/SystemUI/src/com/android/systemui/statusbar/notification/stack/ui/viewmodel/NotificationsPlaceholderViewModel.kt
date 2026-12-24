@@ -35,6 +35,7 @@ import com.android.systemui.shade.data.repository.ShadeConfigRepository
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.somethingos.SomethingLockscreenLayout
 import com.android.systemui.statusbar.domain.interactor.RemoteInputInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
 import com.android.systemui.statusbar.notification.stack.domain.interactor.NotificationStackAppearanceInteractor
@@ -70,6 +71,7 @@ constructor(
     shadeModeInteractor: ShadeModeInteractor,
     // SomethingOS: lock screen notifications can sit on the other side from the shade
     shadeConfigRepository: ShadeConfigRepository,
+    somethingLockscreenLayout: SomethingLockscreenLayout,
     private val headsUpNotificationInteractor: HeadsUpNotificationInteractor,
     remoteInputInteractor: RemoteInputInteractor,
     dumpManager: DumpManager,
@@ -137,9 +139,14 @@ constructor(
                 combine(
                     shadeModeInteractor.notificationStackHorizontalAlignment,
                     shadeConfigRepository.isLockscreenNotificationsOnEnd,
-                ) { alignment, lockscreenOnEnd ->
-                    if (lockscreenOnEnd && alignment == Alignment.Start) Alignment.End
-                    else alignment
+                    somethingLockscreenLayout.inverted,
+                ) { alignment, lockscreenOnEnd, inverted ->
+                    // Inverted layout: pop-ups stay on the start side, with the notifications
+                    if (lockscreenOnEnd && !inverted && alignment == Alignment.Start) {
+                        Alignment.End
+                    } else {
+                        alignment
+                    }
                 }
             } else {
                 shadeModeInteractor.notificationStackHorizontalAlignment

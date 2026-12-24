@@ -37,6 +37,9 @@ import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +81,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.shared.model.ShadeMode
+import com.android.systemui.somethingos.SomethingLockscreenLayout
 import com.android.systemui.somethingos.SomethingLockscreenWidgetGrid
 import com.android.systemui.somethingos.SomethingLockscreenWidgets
 import com.google.errorprone.annotations.CompileTimeConstant
@@ -93,6 +97,8 @@ constructor(
     private val viewModelFactory: LockscreenUpperRegionViewModel.Factory,
     // SomethingOS: the lock screen widget grid
     private val somethingLockscreenWidgets: SomethingLockscreenWidgets,
+    // SomethingOS: Lock screen > Inverted layout
+    private val somethingLockscreenLayout: SomethingLockscreenLayout,
 ) : LockscreenElementProvider {
     private val logger = Logger(blueprintLog, "LockscreenUpperRegionElementProvider")
     override val elements: List<LockscreenElement> by lazy { listOf(UpperRegionElement()) }
@@ -105,6 +111,8 @@ constructor(
         @Composable
         override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
             val viewModel = rememberViewModel("LockscreenUpperRegion") { viewModelFactory.create() }
+            // SomethingOS: pick up layout setting changes whenever the lock screen appears
+            LaunchedEffect(Unit) { somethingLockscreenLayout.refresh() }
             val layoutType = logDecision("LayoutType") { getLayoutDecision(viewModel.shadeMode) }
             val layout =
                 remember(viewModel, layoutType) {
@@ -287,6 +295,8 @@ constructor(
                 viewModel.shadeMode == ShadeMode.Dual && !viewModel.useDesktopStatusBar
             val isPortrait =
                 LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+            // SomethingOS: Lock screen > Inverted layout (landscape: clock on the right)
+            val isSomethingInverted by somethingLockscreenLayout.inverted.collectAsState()
             val isTwoColumn =
                 logDecision("WideLayout: TwoColumn") {
                     when {
@@ -397,6 +407,8 @@ constructor(
                             // on the right with notifications on the left).
                             if (viewModel.useDesktopStatusBar) LargeClockStart_NotifsEnd_MediaEnd()
                             else if (isPortrait) SomethingClockAbove_NotifsBelow(largeClock = true)
+                            else if (isSomethingInverted)
+                                SomethingLargeClockEnd_Widgets_NotifsStart(somethingTabletTopSpace())
                             else SomethingLargeClockStart_Widgets_NotifsEnd(somethingTabletTopSpace())
                         }
                         // Media is unsupported with large clock in split shade mode
@@ -410,6 +422,8 @@ constructor(
                             // SomethingOS: as for the large clock above
                             if (viewModel.useDesktopStatusBar) SmallClockStart_NotifsEnd_MediaEnd()
                             else if (isPortrait) SomethingClockAbove_NotifsBelow(largeClock = false)
+                            else if (isSomethingInverted)
+                                SmallClockStart_NotifsStart_MediaStart(somethingTabletTopSpace())
                             else SmallClockStart_NotifsEnd_MediaEnd(somethingTabletTopSpace())
                         }
                         ShadeMode.Split -> SmallClockStart_NotifsEnd_MediaStart()
@@ -562,6 +576,33 @@ constructor(
                 EndColumn {
                     MediaCarousel(Modifier.align(Alignment.End))
                     Notifications(aodAlignment = Alignment.TopEnd)
+                }
+            }
+        }
+
+        /**
+         * SomethingOS: [SomethingLargeClockStart_Widgets_NotifsEnd] mirrored, for Lock screen >
+         * Inverted layout: notifications on the left, the clock and widgets on the right.
+         */
+        @Composable
+        private fun LockscreenScope<ContentScope>.SomethingLargeClockEnd_Widgets_NotifsStart(
+            modifier: Modifier = Modifier
+        ) {
+            val gridWidth = SomethingWidgetGridLandscapeWidth
+            val maxClockHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+            TwoColumn(modifier) {
+                StartColumn {
+                    MediaCarousel(Modifier.align(Alignment.Start))
+                    Notifications(aodAlignment = Alignment.TopStart)
+                }
+                EndColumn(useLargeClockPadding = true) {
+                    LockscreenElement(Region.Clock.Large, Modifier.heightIn(max = maxClockHeight))
+                    SomethingLockscreenWidgetGrid(
+                        somethingLockscreenWidgets,
+                        Modifier.align(Alignment.CenterHorizontally)
+                            .padding(top = SomethingClockToNotificationsGap)
+                            .width(gridWidth),
+                    )
                 }
             }
         }
