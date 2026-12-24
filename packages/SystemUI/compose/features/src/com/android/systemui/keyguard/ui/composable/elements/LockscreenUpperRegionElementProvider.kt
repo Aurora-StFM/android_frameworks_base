@@ -86,6 +86,7 @@ import com.android.systemui.somethingos.SomethingLockscreenLayout
 import com.android.systemui.somethingos.SomethingLockscreenWidgetGrid
 import com.android.systemui.somethingos.SomethingLockscreenWidgets
 import com.android.systemui.somethingos.SmallClockLine
+import com.android.systemui.somethingos.somethingPinDebug
 import com.google.errorprone.annotations.CompileTimeConstant
 import javax.inject.Inject
 
@@ -466,14 +467,18 @@ constructor(
             maxHeight: Dp,
         ) {
             if (largeClock) {
-                LockscreenElement(Region.Clock.Large, modifier.heightIn(max = maxHeight))
+                // SomethingOS: (temporary) PIN screen logging
+                LockscreenElement(
+                    Region.Clock.Large,
+                    modifier.heightIn(max = maxHeight).somethingPinDebug("clock"),
+                )
             } else {
                 val centred by somethingLockscreenLayout.smallClockCentred.collectAsState()
                 val colour by somethingLockscreenLayout.clockColour.collectAsState()
                 SmallClockLine(
                     colour = colour?.let { Color(it) } ?: Color.White,
                     centred = centred,
-                    modifier = modifier.padding(top = 8.dp),
+                    modifier = modifier.padding(top = 8.dp).somethingPinDebug("small clock"),
                 )
             }
         }
@@ -488,7 +493,8 @@ constructor(
                 somethingLockscreenWidgets,
                 rows = SomethingLockscreenWidgets.rows(expanded),
                 dozing = viewModel.isDozing,
-                modifier = modifier,
+                // SomethingOS: (temporary) PIN screen logging
+                modifier = modifier.somethingPinDebug("widgets"),
             )
         }
 
