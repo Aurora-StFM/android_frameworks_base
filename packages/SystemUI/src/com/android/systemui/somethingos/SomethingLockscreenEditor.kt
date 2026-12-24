@@ -571,7 +571,7 @@ private fun LargeClockPreview(
                         clock.initialize(isDarkTheme = true, dozeFraction = 0f, foldFraction = 0f)
                         // 24-hour time, time zone and locale, as the lock screen tells its clock
                         clock.events.onTimeFormatChanged(TimeFormatKind.getFromContext(context))
-                        clock.events.onTimeZoneChanged(java.util.TimeZone.getDefault())
+                        clock.events.onTimeZoneChanged(android.icu.util.TimeZone.getDefault())
                         clock.events.onLocaleChanged(java.util.Locale.getDefault())
                         val theme = ThemeConfig(isDarkTheme = true, seedColor = seedColor)
                         clock.largeClock.events.onThemeChanged(theme)
