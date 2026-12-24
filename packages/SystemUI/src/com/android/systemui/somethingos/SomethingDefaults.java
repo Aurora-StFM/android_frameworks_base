@@ -24,6 +24,23 @@ public final class SomethingDefaults {
         // icons), as in the SomethingOS lock screen design. Android treats an unset value as
         // compact (SeenNotificationsInteractor and Settings both default to 1).
         putSecureIntIfUnset(context, Settings.Secure.LOCK_SCREEN_NOTIFICATION_MINIMALISM, 0);
+
+        // The PIN pad on the right on tablets in landscape (the SomethingOS lock screen design:
+        // clock and widgets on the left). Android defaults to the left when this is unset.
+        // Double-tapping the empty half still moves it, and Android saves that.
+        putGlobalIntIfUnset(context, Settings.Global.ONE_HANDED_KEYGUARD_SIDE,
+                Settings.Global.ONE_HANDED_KEYGUARD_SIDE_RIGHT);
+    }
+
+    private static void putGlobalIntIfUnset(Context context, String name, int value) {
+        try {
+            if (Settings.Global.getString(context.getContentResolver(), name) == null) {
+                Settings.Global.putInt(context.getContentResolver(), name, value);
+                Log.i(TAG, "Set " + name + " to " + value);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Couldn't set " + name, e);
+        }
     }
 
     private static void putSecureIntIfUnset(Context context, String name, int value) {
