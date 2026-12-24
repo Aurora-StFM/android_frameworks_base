@@ -57,6 +57,7 @@ class SomethingLockscreenEditorModel(
 
     /** The wallpaper shown behind the editor; [newWallpaper] is set when the user picks one. */
     var wallpaper by mutableStateOf<Bitmap?>(null)
+        private set
     private var newWallpaper: Bitmap? = null
     /** The wallpaper the lock screen had when the editor opened (the sheet's "Current"). */
     var currentWallpaper: Bitmap? = null
@@ -197,7 +198,11 @@ class SomethingLockscreenEditorModel(
 
     // ---- Wallpaper --------------------------------------------------------------------------
 
-    fun setWallpaper(bitmap: Bitmap) {
+    /**
+     * Shows [bitmap] as the wallpaper, to be set on Done. (Not called setWallpaper: that's the
+     * JVM name of [wallpaper]'s setter.)
+     */
+    fun pickWallpaper(bitmap: Bitmap) {
         newWallpaper = bitmap
         wallpaper = bitmap
     }

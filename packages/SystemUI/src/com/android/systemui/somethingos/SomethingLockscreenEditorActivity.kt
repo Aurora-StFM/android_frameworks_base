@@ -197,7 +197,7 @@ constructor(
                         null
                     }
                 }
-            if (bitmap != null) model.setWallpaper(bitmap)
+            if (bitmap != null) model.pickWallpaper(bitmap)
         }
     }
 

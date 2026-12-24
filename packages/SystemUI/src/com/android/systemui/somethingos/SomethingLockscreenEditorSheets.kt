@@ -766,7 +766,7 @@ internal fun WallpaperSheet(
                     .background(Color(colour))
                     .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
                     .clickable {
-                        model.setWallpaper(
+                        model.pickWallpaper(
                             solidBitmap(
                                 colour,
                                 configuration.screenWidthDp,
