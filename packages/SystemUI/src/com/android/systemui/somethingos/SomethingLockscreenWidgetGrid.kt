@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -254,67 +255,101 @@ private fun TileWidgetCell(
     // The same colours as the SomethingWidgets app widgets (widget_background / widget_text:
     // neutral 900 and 50, which SomethingPalette turns into NothingOS's greys); on, the colours
     // swap, like an active Quick Settings tile.
+    // SomethingOS styles (Theme & Style), as SomethingWidgets' WidgetStyle: Translucent is a
+    // see-through wash over a blur of the wallpaper when off and the picked colour when on;
+    // Dynamic uses the wallpaper palette's neutral2 surface and accent1 when on.
     val dark = isSystemInDarkTheme()
+    val style = rememberSomethingStyle()
     val surface =
         colorResource(
-            if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50
+            when {
+                style.dynamic && dark -> android.R.color.system_neutral2_900
+                style.dynamic -> android.R.color.system_neutral2_50
+                dark -> android.R.color.system_neutral1_900
+                else -> android.R.color.system_neutral1_50
+            }
         )
     val onSurface =
         colorResource(
             if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900
         )
+    val dynamicAccent =
+        colorResource(
+            if (dark) android.R.color.system_accent1_300 else android.R.color.system_accent1_600
+        )
+    val accent: Color? =
+        when {
+            style.translucent -> Color(style.accent)
+            style.dynamic -> dynamicAccent
+            else -> null
+        }
     val active = state?.state == Tile.STATE_ACTIVE
     val unavailable = state == null || state.state == Tile.STATE_UNAVAILABLE
+    val frosted = style.translucent && !dozing && !active
     val background =
         when {
             dozing -> Color.Black
-            active -> onSurface
+            active -> accent ?: onSurface
+            style.translucent ->
+                Color(
+                    if (dark) SomethingStyleState.TRANSLUCENT_DARK
+                    else SomethingStyleState.TRANSLUCENT_LIGHT
+                )
             else -> surface
         }
-    val baseContent = if (dozing) Color.White else if (active) surface else onSurface
+    // On the accent, black or white, whichever reads better
+    val onActive =
+        accent?.let { if (it.luminance() > 0.5f) Color.Black else Color.White } ?: surface
+    val baseContent = if (dozing) Color.White else if (active) onActive else onSurface
     val content = if (unavailable && !dozing) baseContent.copy(alpha = 0.4f) else baseContent
     val round = item.width == item.height
     val shape = if (round) CircleShape else RoundedCornerShape(percent = 50)
     val label = state?.label?.toString().orEmpty()
     val big = item.width == 2 && item.height == 2
 
-    BoxWithConstraints(
-        Modifier.fillMaxSize()
-            .clip(shape)
-            .background(background)
-            .then(
-                if (clickable && tile != null) Modifier.clickable { tile.click(null) }
-                else Modifier
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Icon and label scale with the widget (the shorter side), as on NothingOS
-        val side = minOf(maxWidth, maxHeight)
-        if (dozing) AodTileOutline(round, dashed = !active)
-        if (state == null) return@BoxWithConstraints
-        val iconSize = side * if (big) ICON_OF_BIG_CIRCLE else ICON_OF_SIDE
-        val labelSize = (side.value * if (big) LABEL_OF_BIG_CIRCLE else LABEL_OF_SIDE).sp
-        when {
-            big ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = side * 0.12f),
-                ) {
-                    TileIcon(state, content, iconSize)
-                    Spacer(Modifier.height(side * 0.05f))
-                    TileLabel(label, content, labelSize)
-                }
-            item.width == 2 ->
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = side * 0.3f),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TileIcon(state, content, iconSize)
-                    Spacer(Modifier.width(side * 0.15f))
-                    TileLabel(label, content, labelSize)
-                }
-            else -> TileIcon(state, content, iconSize)
+    // Translucent: the wallpaper blurred behind the see-through shape
+    Box(Modifier.fillMaxSize()) {
+        if (frosted) {
+            AndroidView(factory = { SomethingFrostView(it) }, modifier = Modifier.fillMaxSize())
+        }
+        BoxWithConstraints(
+            Modifier.fillMaxSize()
+                .clip(shape)
+                .background(background)
+                .then(
+                    if (clickable && tile != null) Modifier.clickable { tile.click(null) }
+                    else Modifier
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Icon and label scale with the widget (the shorter side), as on NothingOS
+            val side = minOf(maxWidth, maxHeight)
+            if (dozing) AodTileOutline(round, dashed = !active)
+            if (state == null) return@BoxWithConstraints
+            val iconSize = side * if (big) ICON_OF_BIG_CIRCLE else ICON_OF_SIDE
+            val labelSize = (side.value * if (big) LABEL_OF_BIG_CIRCLE else LABEL_OF_SIDE).sp
+            when {
+                big ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = side * 0.12f),
+                    ) {
+                        TileIcon(state, content, iconSize)
+                        Spacer(Modifier.height(side * 0.05f))
+                        TileLabel(label, content, labelSize)
+                    }
+                item.width == 2 ->
+                    Row(
+                        Modifier.fillMaxSize().padding(horizontal = side * 0.3f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TileIcon(state, content, iconSize)
+                        Spacer(Modifier.width(side * 0.15f))
+                        TileLabel(label, content, labelSize)
+                    }
+                else -> TileIcon(state, content, iconSize)
+            }
         }
     }
 }

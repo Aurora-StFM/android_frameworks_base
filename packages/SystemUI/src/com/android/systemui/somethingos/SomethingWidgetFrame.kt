@@ -116,9 +116,9 @@ class SomethingWidgetFrame(context: Context) : FrameLayout(context) {
         else minOf(background.cornerRadius, half)
     }
 
-    private companion object {
-        const val STYLE_SETTING = "somethingos_theme_style"
-        const val WIDGETS_PACKAGE = "org.somethingos.widgets"
+    companion object {
+        private const val STYLE_SETTING = "somethingos_theme_style"
+        private const val WIDGETS_PACKAGE = "org.somethingos.widgets"
         /** Light, as on NothingOS; the same as the launcher (SomethingStyle). */
         const val BLUR_RADIUS_DP = 10
     }
