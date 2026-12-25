@@ -135,6 +135,8 @@ object SomethingLockscreenPreview {
         // The preview is drawn at the screen's size in its current orientation
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val landscape = maxWidth > maxHeight
+            // Kept here: the Column below can't read the outer scope's maxHeight
+            val height = maxHeight
             // Landscape, as on the lock screen (LockscreenUpperRegionElementProvider.
             // SomethingLargeClockStart_Widgets_NotifsEnd): the clock and widgets in the left half
             // (the right half with Inverted layout), centred in it at the landscape grid width,
@@ -151,7 +153,7 @@ object SomethingLockscreenPreview {
                         .fillMaxHeight()
                         .align(if (inverted) Alignment.TopEnd else Alignment.TopStart)
             Column(
-                area.padding(top = maxHeight * TOP_SPACE),
+                area.padding(top = height * TOP_SPACE),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (show) {
@@ -160,7 +162,7 @@ object SomethingLockscreenPreview {
                         LargeClock(
                             current,
                             updateClockAppearance,
-                            Modifier.width(columnWidth).heightIn(max = maxHeight * 0.5f),
+                            Modifier.width(columnWidth).heightIn(max = height * 0.5f),
                         )
                     } else if (!largeClock) {
                         SmallClockLine(
