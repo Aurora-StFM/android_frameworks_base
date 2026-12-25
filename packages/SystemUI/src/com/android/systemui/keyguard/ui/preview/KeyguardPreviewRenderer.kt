@@ -86,6 +86,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
+import com.android.systemui.somethingos.SomethingLockscreenWidgets
+import com.android.systemui.somethingos.SomethingLockscreenPreview
+import com.android.systemui.somethingos.SomethingLockscreenLayout
 
 @AssistedFactory
 interface KeyguardPreviewRendererFactory {
@@ -120,6 +123,9 @@ constructor(
     private val defaultShortcutsSection: DefaultShortcutsSection,
     private val keyguardQuickAffordanceViewBinder: KeyguardQuickAffordanceViewBinder,
     private val wallpaperFocalAreaInteractor: WallpaperFocalAreaInteractor,
+    // SomethingOS: the tablet lock screen's widget grid and layout in the preview
+    private val somethingLockscreenWidgets: SomethingLockscreenWidgets,
+    private val somethingLockscreenLayout: SomethingLockscreenLayout,
 ) {
     private lateinit var host: SurfaceControlViewHost
 
@@ -338,6 +344,22 @@ constructor(
         setUpUdfps(previewContext, keyguardRootView)
 
         setupShortcuts(keyguardRootView)
+
+        // SomethingOS: tablets show the SomethingOS lock screen column (clock and widget grid),
+        // laid out like the real one, instead of Android's phone clock and smartspace
+        if (SomethingLockscreenPreview.isTablet(previewContext)) {
+            setUpClock(previewContext, rootView)
+            SomethingLockscreenPreview.addTo(
+                rootView,
+                somethingLockscreenWidgets,
+                somethingLockscreenLayout,
+                clockViewModel.previewClock,
+                clockViewModel.previewClockSize,
+                clockViewModel.showClock,
+                ::updateClockAppearance,
+            )
+            return
+        }
 
         if (!clockViewModel.shouldHideClock) {
             setUpClock(previewContext, rootView)
