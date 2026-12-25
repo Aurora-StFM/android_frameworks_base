@@ -57,6 +57,8 @@ import com.android.systemui.shade.ShadeDisplayAware
 import javax.inject.Inject
 import kotlin.math.max
 import kotlin.math.min
+import com.android.systemui.scene.shared.model.Overlays
+import androidx.compose.ui.platform.LocalConfiguration
 
 @SysUISingleton
 /** Provides an element representing all lockscreen ui */
@@ -204,8 +206,15 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
             LockscreenElement(SettingsMenu)
         },
         // Hide the lock screen elements when an overlay is shown above.
+        // SomethingOS: except the PIN screen on tablets, where the clock and widgets stay visible
+        // behind it (blurred or slid away by somethingBehindPin), as on NothingOS.
         modifier =
-            modifier.thenIf(contentScope.isIdleWithOverlay()) {
+            modifier.thenIf(
+                contentScope.isIdleWithOverlay(
+                    keepBehindBouncer =
+                        LocalConfiguration.current.smallestScreenWidthDp >= 600
+                )
+            ) {
                 Modifier.graphicsLayer { alpha = 0f }
             },
     ) { measurables, constraints ->
@@ -301,6 +310,10 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
     }
 }
 
-private fun BaseContentScope.isIdleWithOverlay(): Boolean {
-    return !layoutState.isTransitioning() && layoutState.currentOverlays.isNotEmpty()
+private fun BaseContentScope.isIdleWithOverlay(keepBehindBouncer: Boolean = false): Boolean {
+    // SomethingOS: with keepBehindBouncer, the PIN screen alone doesn't count
+    val overlays =
+        if (keepBehindBouncer) layoutState.currentOverlays - Overlays.Bouncer
+        else layoutState.currentOverlays
+    return !layoutState.isTransitioning() && overlays.isNotEmpty()
 }
