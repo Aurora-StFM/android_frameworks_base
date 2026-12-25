@@ -65,18 +65,6 @@ object SomethingLockscreenPreview {
         showClock: Flow<Boolean>,
         updateClockAppearance: suspend (ClockController, Resources) -> Unit,
     ) {
-        // Compose needs a lifecycle owner on the window's root; the preview window has none
-        rootView.addOnAttachStateChangeListener(
-            object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {
-                    ComposeInitializer.onAttachedToWindow(v)
-                }
-
-                override fun onViewDetachedFromWindow(v: View) {
-                    ComposeInitializer.onDetachedFromWindow(v)
-                }
-            }
-        )
         val composeView =
             ComposeView(rootView.context).apply {
                 setContent {
@@ -90,12 +78,34 @@ object SomethingLockscreenPreview {
                     )
                 }
             }
-        rootView.addView(
-            composeView,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
+        // Compose needs the window and a lifecycle owner on the window's root, and the preview
+        // window has none of its own. The renderer measures the root before it's in its window,
+        // and a ComposeView measured then crashes ("Cannot locate windowRecomposer"), so the
+        // column is added only once the root is attached, after the lifecycle owner is set.
+        rootView.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    ComposeInitializer.onAttachedToWindow(v)
+                    // Posted: adding a child while the root is still being attached would
+                    // attach the child twice
+                    rootView.post {
+                        if (composeView.parent == null && rootView.isAttachedToWindow) {
+                            rootView.addView(
+                                composeView,
+                                ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    rootView.removeView(composeView)
+                    ComposeInitializer.onDetachedFromWindow(v)
+                }
+            }
         )
     }
 
