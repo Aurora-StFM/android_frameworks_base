@@ -186,14 +186,21 @@ private fun AppWidgetCell(
         val widthDp = maxWidth.value
         val heightDp = maxHeight.value
         AndroidView(
-            factory = { context -> widgets.createAppWidgetView(context, item) ?: View(context) },
-            update = { view ->
+            // The frame blurs the wallpaper behind the widget's shape in Translucent
+            factory = { context ->
+                SomethingWidgetFrame(context).apply {
+                    addView(widgets.createAppWidgetView(context, item) ?: View(context))
+                }
+            },
+            update = { frame ->
+                val view = frame.getChildAt(0)
                 widgets.setAppWidgetSize(view, widthDp, heightDp)
                 widgets.setAod(view, dozing)
                 view.setLayerType(
                     if (dozing) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE,
                     if (dozing) paint else null,
                 )
+                frame.dozing = dozing
             },
             modifier = Modifier.fillMaxSize(),
         )
