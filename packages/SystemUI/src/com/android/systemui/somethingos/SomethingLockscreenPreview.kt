@@ -11,8 +11,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -25,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -37,9 +39,10 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * The tablet lock screen in Wallpaper & style's preview (KeyguardPreviewRenderer), laid out like
- * the real one in portrait (LockscreenUpperRegionElementProvider.SomethingClockAbove_NotifsBelow):
+ * the real one: in portrait (LockscreenUpperRegionElementProvider.SomethingClockAbove_NotifsBelow)
  * one centred column as wide as the notifications, with the clock face (or, with Expand widget
- * area, the small clock line) and the widget grid below it. Android's preview has no widget grid
+ * area, the small clock line) and the widget grid below it; in landscape the same in the left
+ * half (right with Inverted layout). Android's preview has no widget grid
  * and places the clock for phones.
  *
  * The preview's shortcuts and fingerprint icon stay Android's views; this replaces only its clock
@@ -126,39 +129,56 @@ object SomethingLockscreenPreview {
         val clockColour by layout.clockColour.collectAsState()
         LaunchedEffect(Unit) { layout.refresh() }
 
-        val screenHeight = LocalConfiguration.current.screenHeightDp
-        val columnWidth = dimensionResource(R.dimen.somethingos_notification_panel_width)
-        // Same as the lock screen: the large clock unless Expand widget area is on (or the
-        // picker's clock size is Small)
-        val largeClock = !expanded && size != ClockSizeSetting.SMALL
-        Column(
-            Modifier.fillMaxSize().padding(top = (screenHeight * TOP_SPACE).dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (show) {
-                val current = clock
-                if (largeClock && current != null) {
-                    LargeClock(
-                        current,
-                        updateClockAppearance,
-                        Modifier.width(columnWidth).heightIn(max = (screenHeight * 0.5f).dp),
-                    )
-                } else if (!largeClock) {
-                    SmallClockLine(
-                        colour = clockColour?.let { Color(it) } ?: Color.White,
-                        centred = centred,
-                        modifier = Modifier.width(columnWidth).padding(top = 8.dp),
-                    )
+        val inverted by layout.inverted.collectAsState()
+        val expandedLandscape by layout.expandedLandscape.collectAsState()
+        val portraitWidth = dimensionResource(R.dimen.somethingos_notification_panel_width)
+        // The preview is drawn at the screen's size in its current orientation
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val landscape = maxWidth > maxHeight
+            // Landscape, as on the lock screen (LockscreenUpperRegionElementProvider.
+            // SomethingLargeClockStart_Widgets_NotifsEnd): the clock and widgets in the left half
+            // (the right half with Inverted layout), centred in it at the landscape grid width,
+            // with "Expand widget area in landscape" instead of Expand widget area
+            val isExpanded = if (landscape) expandedLandscape else expanded
+            val columnWidth = if (landscape) LANDSCAPE_GRID_WIDTH else portraitWidth
+            // Same as the lock screen: the large clock unless the widget area is expanded (or the
+            // picker's clock size is Small)
+            val largeClock = !isExpanded && size != ClockSizeSetting.SMALL
+            val area =
+                if (!landscape) Modifier.fillMaxSize()
+                else
+                    Modifier.fillMaxWidth(0.5f)
+                        .fillMaxHeight()
+                        .align(if (inverted) Alignment.TopEnd else Alignment.TopStart)
+            Column(
+                area.padding(top = maxHeight * TOP_SPACE),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (show) {
+                    val current = clock
+                    if (largeClock && current != null) {
+                        LargeClock(
+                            current,
+                            updateClockAppearance,
+                            Modifier.width(columnWidth).heightIn(max = maxHeight * 0.5f),
+                        )
+                    } else if (!largeClock) {
+                        SmallClockLine(
+                            colour = clockColour?.let { Color(it) } ?: Color.White,
+                            centred = centred,
+                            modifier = Modifier.width(columnWidth).padding(top = 8.dp),
+                        )
+                    }
                 }
+                SomethingLockscreenWidgetGrid(
+                    widgets,
+                    rows = SomethingLockscreenWidgets.rows(isExpanded),
+                    dozing = false,
+                    modifier =
+                        Modifier.padding(top = if (largeClock) CLOCK_GAP else SMALL_CLOCK_GAP)
+                            .width(columnWidth),
+                )
             }
-            SomethingLockscreenWidgetGrid(
-                widgets,
-                rows = SomethingLockscreenWidgets.rows(expanded),
-                dozing = false,
-                modifier =
-                    Modifier.padding(top = if (largeClock) CLOCK_GAP else SMALL_CLOCK_GAP)
-                        .width(columnWidth),
-            )
         }
     }
 
@@ -200,4 +220,6 @@ object SomethingLockscreenPreview {
     private const val TOP_SPACE = 0.08f
     private val CLOCK_GAP = 32.dp
     private val SMALL_CLOCK_GAP = 16.dp
+    /** As the lock screen (LockscreenUpperRegionElementProvider.SomethingWidgetGridLandscapeWidth). */
+    private val LANDSCAPE_GRID_WIDTH = 440.dp
 }
