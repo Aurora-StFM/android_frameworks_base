@@ -16,6 +16,7 @@
 
 package com.android.systemui.keyguard.ui.composable
 
+import android.util.Log
 import android.view.View
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +54,8 @@ import com.android.systemui.keyguard.ui.viewmodel.ViewStateAccessor
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementContext
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
+import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
 import kotlin.math.min
 import kotlinx.coroutines.flow.first
 import platform.test.motion.compose.values.MotionTestValueKey
@@ -141,6 +145,42 @@ class LockscreenContent(
             contentAlphaAnimatable.animateTo(1f, tween())
         }
 
+        // SomethingOS: on tablets the lock screen stays visible (blurred or slid away by
+        // somethingBehindPin) behind the PIN screen, as on NothingOS. Once the PIN screen is fully
+        // open, something sets the lock screen's own alpha to 0 (the scene framework still places
+        // everything at full alpha), so keep it at 1 while the PIN screen is open over the lock
+        // screen, and keep the AOD dim off. Unlocking is a transition, so it still fades as usual.
+        val somethingTablet = remember(view) {
+            view.resources.configuration.smallestScreenWidthDp >= 600
+        }
+        val somethingPinOpen by remember {
+            derivedStateOf {
+                val state = layoutState.transitionState
+                somethingTablet &&
+                    state is TransitionState.Idle &&
+                    state.currentScene == Scenes.Lockscreen &&
+                    Overlays.Bouncer in state.currentOverlays
+            }
+        }
+        LaunchedEffect(somethingPinOpen) {
+            if (!somethingPinOpen) return@LaunchedEffect
+            // SomethingOS: say which value was hiding it, to confirm the cause on the device
+            snapshotFlow {
+                    Triple(
+                        viewModel.alpha,
+                        contentAlphaAnimatable.value,
+                        lockscreenFrontScrimViewModel.alpha,
+                    )
+                }
+                .collect { (alpha, content, frontScrim) ->
+                    Log.i(
+                        "SomethingPin",
+                        "PIN open: lock screen alpha $alpha, content alpha $content, " +
+                            "front scrim $frontScrim",
+                    )
+                }
+        }
+
         // Ensure clock events are connected. This is a no-op if they are already registered.
         clockInteractor.clockEventController.registerListeners()
 
@@ -158,7 +198,12 @@ class LockscreenContent(
                 LockscreenElementKeys.Root,
                 modifier
                     .sysuiResTag("keyguard_root_view")
-                    .graphicsLayer { alpha = min(viewModel.alpha, contentAlphaAnimatable.value) }
+                    .graphicsLayer {
+                        // SomethingOS: kept visible behind the tablet PIN screen (see above)
+                        alpha =
+                            if (somethingPinOpen) 1f
+                            else min(viewModel.alpha, contentAlphaAnimatable.value)
+                    }
                     .motionTestValues {
                         LockscreenElementKeys.Root.currentAlpha()?.let { alpha ->
                             alpha exportAs LockscreenContentMotionTestKeys.Alpha
@@ -168,7 +213,11 @@ class LockscreenContent(
                 LockscreenElementContext(nonAuthUI = Modifier.nonAuthUI(viewModel)),
             )
         }
-        LockscreenFrontScrim(lockscreenFrontScrimViewModel)
+        // SomethingOS: no AOD dim behind the tablet PIN screen
+        LockscreenFrontScrim(
+            lockscreenFrontScrimViewModel,
+            Modifier.graphicsLayer { alpha = if (somethingPinOpen) 0f else 1f },
+        )
     }
 
     @VisibleForTesting
